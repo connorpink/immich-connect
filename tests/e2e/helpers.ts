@@ -1,0 +1,32 @@
+import { expect, type Browser, type Page } from '@playwright/test';
+
+const password = process.env.TEST_PASSWORD!;
+
+export async function signIn(browser: Browser, name: string, how: 'sso' | 'password') {
+  const page = await (await browser.newContext()).newPage();
+  const problems: string[] = [];
+  page.on('pageerror', (error) => problems.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') problems.push(`${message.text()} ${message.location().url}`);
+  });
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/login$/);
+  if (how === 'sso') {
+    await page.getByRole('link', { name: /sign in|log ?in|authentik|oauth/i }).click();
+    await page.locator('input[name=login]').fill(`${name}@example.test`);
+    await page.locator('input[name=password]').fill(password);
+    await page.locator('button[type=submit]').click();
+  } else {
+    await page.getByLabel('Email').fill(`${name}@example.test`);
+    await page.getByLabel('Password').fill(password);
+    await page.getByRole('button', { name: 'Log in' }).click();
+  }
+  await expect(page.getByRole('heading', { name: 'Chats' })).toBeVisible();
+  return { page, problems };
+}
+
+export const openChat = async (page: Page, name: string) => {
+  await page.getByRole('button', { name: 'New chat' }).click();
+  await page.getByRole('dialog').getByRole('button', { name, exact: true }).click();
+  await expect(page.getByRole('heading', { name })).toBeVisible();
+};
