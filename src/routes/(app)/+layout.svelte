@@ -1,0 +1,208 @@
+<script lang="ts">
+  import { setContext, untrack } from 'svelte';
+  import { page } from '$app/state';
+  import { goto } from '$app/navigation';
+  import { api } from '#lib/api.ts';
+  import { Chat } from '#lib/chat.svelte.ts';
+  import Avatar from '#lib/components/Avatar.svelte';
+  import Icon from '#lib/components/Icon.svelte';
+  import PeoplePicker from '#lib/components/PeoplePicker.svelte';
+  import type { Conversation } from '#lib/contracts.ts';
+  import { dayLabel, timeOfDay } from '#lib/format.ts';
+
+  let { data, children } = $props();
+  const chat = new Chat(untrack(() => data.me));
+  setContext('chat', chat);
+  let picking = $state(false);
+  const unread = $derived(chat.conversations.reduce((sum, c) => sum + c.unreadCount, 0));
+
+  $effect(() => chat.connect());
+
+  function summary({ lastMessage }: Conversation): string {
+    if (!lastMessage) return 'Say hello';
+    const you = lastMessage.senderId === chat.me.id ? 'You: ' : '';
+    if (lastMessage.unsent) return `${you}Message unsent`;
+    if (lastMessage.body) return you + lastMessage.body;
+    const count = lastMessage.photoCount;
+    if (count > 1) return `${you}${count} photos`;
+    return `${you}${lastMessage.photos[0]?.kind === 'video' ? 'Video' : 'Photo'}`;
+  }
+
+  function when({ lastMessage }: Conversation): string {
+    if (!lastMessage) return '';
+    const day = dayLabel(lastMessage.createdAt);
+    return day === 'Today' ? timeOfDay(lastMessage.createdAt) : day;
+  }
+
+  async function logout() {
+    await api.logout().catch(() => {});
+    await goto('/login');
+  }
+</script>
+
+<svelte:head><title>{unread ? `(${unread}) ` : ''}Immich Connect</title></svelte:head>
+
+<div class={['app', { reading: page.params.id }]}>
+  <aside>
+    <header>
+      <h1>Chats</h1>
+      <button class="icon-button" aria-label="New chat" onclick={() => (picking = true)}>
+        <Icon name="plus" />
+      </button>
+    </header>
+    {#if chat.outbox?.photos.length && !page.params.id}
+      <p class="waiting">
+        {chat.outbox.photos.length}{chat.outbox.hasMore ? '+' : ''} photos waiting from Immich. Open a
+        chat to send them.
+      </p>
+    {/if}
+    <nav aria-label="Chats">
+      {#each chat.conversations as conversation (conversation.id)}
+        {const other = $derived(chat.other(conversation))}
+        <a
+          href="/c/{conversation.id}"
+          aria-current={page.params.id === conversation.id ? 'page' : undefined}
+        >
+          <Avatar immichUserId={other.immichUserId} name={other.name} />
+          <span class="text">
+            <span class="row">
+              <strong>{other.name}</strong>
+              <small class="muted">{when(conversation)}</small>
+            </span>
+            <span class="row">
+              <span class={['preview', { unread: conversation.unreadCount }]}>
+                {summary(conversation)}
+              </span>
+              {#if conversation.unreadCount}
+                <span class="count" aria-label="{conversation.unreadCount} unread">
+                  {conversation.unreadCount}
+                </span>
+              {/if}
+            </span>
+          </span>
+        </a>
+      {/each}
+      {#if chat.loaded && chat.conversations.length === 0}
+        <div class="empty">
+          <p class="muted">No chats yet.</p>
+          <button class="button" onclick={() => (picking = true)}>Start a chat</button>
+        </div>
+      {/if}
+    </nav>
+    <footer>
+      <span>{chat.me.name}</span>
+      {#if !chat.online}<span class="muted" role="status">Reconnecting…</span>{/if}
+      <button class="icon-button" aria-label="Log out" onclick={logout}>
+        <Icon name="logout" />
+      </button>
+    </footer>
+  </aside>
+  <main>{@render children()}</main>
+</div>
+
+{#if picking}<PeoplePicker onclose={() => (picking = false)} />{/if}
+
+<style>
+  .app {
+    height: 100dvh;
+    display: grid;
+    grid-template-columns: 320px 1fr;
+  }
+  aside {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    background: var(--panel);
+    border-inline-end: 1px solid var(--line);
+  }
+  header,
+  footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 10px 10px 18px;
+  }
+  footer {
+    border-top: 1px solid var(--line);
+  }
+  h1 {
+    font-size: 1.3rem;
+  }
+  .waiting {
+    margin: 0 12px 10px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    font-size: 0.92rem;
+    background: var(--accent-soft);
+  }
+  nav {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0 8px;
+  }
+  nav a {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px;
+    border-radius: 12px;
+  }
+  nav a:hover,
+  nav a[aria-current] {
+    background: var(--accent-soft);
+  }
+  .text {
+    flex: 1;
+    min-width: 0;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .preview {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.92rem;
+    color: var(--muted);
+  }
+  .unread {
+    color: var(--text);
+    font-weight: 600;
+  }
+  .count {
+    flex: none;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 6px;
+    display: grid;
+    place-items: center;
+    border-radius: 11px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #fff;
+    background: var(--mine);
+  }
+  .empty {
+    display: grid;
+    justify-items: center;
+    gap: 14px;
+    padding: 48px 16px;
+  }
+  main {
+    min-width: 0;
+    min-height: 0;
+  }
+  @media (max-width: 720px) {
+    .app {
+      grid-template-columns: 1fr;
+    }
+    .app:not(.reading) main,
+    .app.reading aside {
+      display: none;
+    }
+  }
+</style>

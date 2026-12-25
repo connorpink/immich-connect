@@ -1,0 +1,68 @@
+import type { z } from 'zod';
+import { goto } from '$app/navigation';
+import { resolve } from '$app/paths';
+import * as c from './contracts.ts';
+
+export class RequestError extends Error {}
+
+async function request(path: string, init?: RequestInit): Promise<Response> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/v1${path}`, init);
+  } catch {
+    throw new RequestError('Connect cannot be reached. Check your connection.');
+  }
+  if (response.ok) return response;
+  if (response.status === 401 && path !== '/auth/login') await goto(resolve('/login'));
+  const body = c.ApiError.safeParse(await response.json().catch(() => null));
+  throw new RequestError(body.success ? body.data.error.message : 'Something went wrong');
+}
+
+async function read<S extends z.ZodType>(schema: S, path: string, init?: RequestInit) {
+  return schema.parse(await (await request(path, init)).json()) as z.infer<S>;
+}
+
+const post = (body: unknown): RequestInit => ({
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify(body),
+});
+
+export interface LibraryFilter {
+  albumId?: string;
+  personId?: string;
+  before?: string;
+}
+
+function query(values: Record<string, string | number | null | undefined>): string {
+  const set = Object.entries(values).filter(([, value]) => value !== undefined && value !== null);
+  const text = new URLSearchParams(set.map(([name, value]) => [name, String(value)])).toString();
+  return text && `?${text}`;
+}
+
+export const api = {
+  login: (email: string, password: string) => read(c.Me, '/auth/login', post({ email, password })),
+  logout: () => request('/auth/logout', { method: 'POST' }),
+  conversations: async () => (await read(c.ConversationList, '/conversations')).conversations,
+  people: async () => (await read(c.PeopleList, '/people')).people,
+  startConversation: async (immichUserId: string) =>
+    ((await (await request('/conversations', post({ immichUserId }))).json()) as { id: string }).id,
+  messages: (id: string, before?: number) =>
+    read(c.MessagePage, `/conversations/${id}/messages${query({ before })}`),
+  send: (id: string, message: c.SendMessageRequest) =>
+    read(c.Message, `/conversations/${id}/messages`, post(message)),
+  markRead: (id: string, seq: number) => request(`/conversations/${id}/read`, post({ seq })),
+  unsend: (id: string) => request(`/messages/${id}`, { method: 'DELETE' }),
+  messagePhotos: (id: string, after?: number) =>
+    read(c.MessagePhotoPage, `/messages/${id}/photos${query({ after })}`),
+  library: (options: LibraryFilter & { cursor?: string | null; limit?: number }) =>
+    read(c.LibraryPage, `/library${query({ ...options })}`),
+  libraryAlbums: async () => (await read(c.AlbumList, '/library/albums')).albums,
+  libraryPeople: async () => (await read(c.FaceList, '/library/people')).people,
+  outbox: () => read(c.Outbox, '/outbox'),
+  setUpOutbox: () => read(c.Outbox, '/outbox', { method: 'POST' }),
+  clearOutbox: (assetIds: string[]) => request('/outbox/clear', post({ assetIds })),
+};
+
+export const errorText = (error: unknown) =>
+  error instanceof RequestError ? error.message : 'Something went wrong';
