@@ -17,6 +17,7 @@
 - `chat.test.ts` covers login, messages and invalid input.
 - `groups.test.ts` covers joining, leaving, removal and what each person may still see.
 - `save.test.ts` covers copying originals, duplicates, the trash, full storage and refusals.
+- `data-safety.test.ts` uses every feature, then checks that no photo or album changed and that Connect sent Immich only expected requests.
 - `resilience.test.ts` starts a second Connect behind a proxy that breaks Immich on demand: outages, broken downloads, malformed answers. It also checks settings and that logs hold no secrets.
 - `migrations.test.ts` upgrades a database that holds data from the first version.
 - `library.test.ts` covers finding photos by album, person and date, and the "Send with Connect" album.
@@ -33,7 +34,7 @@ A test that cannot fail proves nothing. `stack.sh mutate` copies the code, remov
 
 - Authentik itself. Dex stands in for it.
 - Video decoding, because headless Chromium lacks the codec. The test checks that byte ranges are served.
-- CI runs only the first two rows. The others need Docker inside the runner.
+- CI on GitHub runs only the first two rows. Run the others before a release.
 - Browsers other than Chromium.
 - What a screen reader user experiences; the automated checks find only some problems.
 - Load, and several Connect processes at once.

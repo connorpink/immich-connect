@@ -21,7 +21,11 @@ Connect is **not** end-to-end encrypted. The server's operator can read messages
 
 Immich passwords are passed to Immich and never stored. Connect never uses an administrator account.
 
-Connect changes a user's Immich library only in these ways, and never deletes photos:
+## What Connect may do in Immich
+
+An Immich session token allows everything its user can do. Connect therefore checks each request against a fixed list (`immich/v4/allowed.ts`) before sending it. Nothing on that list can delete, trash, edit or replace a photo, or delete an album. `data-safety.test.ts` uses every feature and compares the libraries before and after.
+
+Connect changes a user's Immich library only in these ways:
 
 - It creates and deletes its own share links.
 - If the user turns it on, it creates the "Send with Connect" album and takes sent photos out of it.
@@ -43,7 +47,7 @@ Browsers may keep a photo they already showed for up to 5 minutes.
 ## Known limits
 
 - **A leaked link key** works for anyone who can reach Immich, until the link is deleted. That is why keys stay on the server.
-- **Immich session tokens have full account access.** Someone controlling the running Connect server could act as any logged-in user.
+- **Immich session tokens have full account access.** Someone who takes over the running Connect server could act as any logged-in user, because the list of allowed requests is part of Connect itself.
 - **Locked photos** are detected only while their owner is logged in to Connect. Otherwise they stay visible in chats until the owner's next login.
 - **Locking a photo** stops sharing it permanently. Unlocking it does not bring it back into the chat.
 - **If the owner is logged out**, a revoked link remains in Immich until their next login. Connect itself stops serving it at once.

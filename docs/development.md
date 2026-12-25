@@ -28,9 +28,15 @@ Accounts: `alice`, `bob`, `carol` and `admin`, all `@example.test`, password `co
 
 Machine learning is off to save memory. The seed adds people and faces by hand instead.
 
+## Releasing
+
+1. Run every suite in [testing](testing.md).
+2. Update `version` in `package.json` and commit.
+3. Tag it `v<version>` and push the tag. GitHub Actions checks the code, then publishes `ghcr.io/connorpink/immich-connect:<version>` and `latest` for amd64 and arm64. Pushes to `main` publish `:main`.
+
 ## Conventions
 
-- Only `src/lib/server/immich/` may know Immich's API.
+- Only `src/lib/server/immich/` may know Immich's API. A new request must be added to `allowed.ts`, which must never allow deleting or editing photos.
 - Every API route uses `authenticated(...)`, validates input with a contract, and is listed in `openapi.ts`.
 - Conversation queries go through `requireMember` or join on the viewer's membership, and respect `joined_seq`.
 - Never edit a released migration; add a new one.

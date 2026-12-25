@@ -2,7 +2,7 @@
 
 A self-hosted companion app for [Immich](https://immich.app). People on the same Immich server can chat and share photos and videos from their libraries. Connect runs next to an unmodified Immich and keeps no copies of media itself.
 
-**Status:** early proof of concept, tested with Immich 4.0.1 only. Not yet ready for production.
+**Status:** early. Tested with Immich 4.0.1 only.
 
 ## What works
 
@@ -16,7 +16,7 @@ Not there yet: friend requests, replies, reactions, galleries, push notification
 
 Connect is **not** end-to-end encrypted. Whoever runs the server can read messages.
 
-## Try it
+## Try it with a disposable Immich
 
 You need Docker with Compose, Node 22.17 or newer, and pnpm.
 
@@ -34,6 +34,19 @@ Everything listens on the local machine only. To test from another computer, for
 ```sh
 ssh -L 13100:127.0.0.1:13100 -L 15556:127.0.0.1:15556 -L 12283:127.0.0.1:12283 user@server
 ```
+
+## Install beside your Immich
+
+You need Docker with Compose and the address of an Immich 4 server. Connect changes nothing in Immich's setup and does not touch its database or files.
+
+1. Copy [`deploy/compose.yml`](deploy/compose.yml), and [`deploy/.env.example`](deploy/.env.example) as `.env` next to it.
+2. Fill in `.env`. Store a copy of `CONNECT_ENCRYPTION_KEY` somewhere safe.
+3. Run `docker compose up -d --wait`.
+4. Check that `<ORIGIN>/healthz/ready` answers `{"database":true,"immich":true}`.
+
+By default it listens on the server itself only, at port 13200. To make it reachable, put an HTTPS reverse proxy in front, set `ORIGIN` to the public address, and turn off response buffering for `/api/v1/events`.
+
+**Can it harm my photos?** Connect refuses to send Immich any request that deletes, trashes, edits or replaces a photo, or deletes an album. A [test](tests/integration/data-safety.test.ts) uses every feature and checks that the libraries are unchanged. See [security](docs/security.md). Keep backups anyway.
 
 ## Choosing photos in the Immich app
 
