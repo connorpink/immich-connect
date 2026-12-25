@@ -1,5 +1,5 @@
 import { MarkReadRequest } from '#lib/contracts.ts';
-import { markRead } from '#lib/server/conversations.ts';
+import { markRead } from '#lib/server/messages.ts';
 import { getDb } from '#lib/server/db/index.ts';
 import { authenticated, noContent, readBody, uuidParam } from '#lib/server/http.ts';
 

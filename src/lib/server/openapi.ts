@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import * as c from '#lib/contracts.ts';
 
-type Method = 'get' | 'post' | 'delete';
+type Method = 'get' | 'post' | 'patch' | 'delete';
 interface Route {
   path: string;
   method: Method;
@@ -40,8 +40,24 @@ export const routes: Route[] = [
   route('get', '/conversations', 'My conversations', { response: c.ConversationList }),
   route('post', '/conversations', 'Open a direct conversation, creating it if needed', {
     body: c.StartConversationRequest,
-    response: z.object({ id: z.uuid() }),
+    response: c.Created,
   }),
+  route('post', '/groups', 'Create a group', {
+    body: c.CreateGroupRequest,
+    response: c.Created,
+    ok: 201,
+  }),
+  route('patch', '/conversations/{id}', 'Rename a group', { body: c.RenameGroupRequest, ok: 204 }),
+  route('post', '/conversations/{id}/members', 'Add people to a group', {
+    body: c.AddMembersRequest,
+    ok: 204,
+  }),
+  route(
+    'delete',
+    '/conversations/{id}/members/{userId}',
+    'Leave a group, or remove someone from a group I run',
+    { ok: 204 },
+  ),
   route('get', '/conversations/{id}/messages', 'Messages, oldest first, 50 per page', {
     query: ['before'],
     response: c.MessagePage,
@@ -68,6 +84,11 @@ export const routes: Route[] = [
     response: 'file',
   }),
   route('get', '/library/albums', 'My Immich albums', { response: c.AlbumList }),
+  route('post', '/library/albums', 'Create an album in my Immich', {
+    body: c.CreateAlbumRequest,
+    response: c.Created,
+    ok: 201,
+  }),
   route('get', '/library/people', 'People recognized in my photos', { response: c.FaceList }),
   route('get', '/library/people/{id}/thumbnail', 'Face of a recognized person', {
     response: 'file',
@@ -79,6 +100,10 @@ export const routes: Route[] = [
     ok: 204,
   }),
   route('get', '/media/{id}/{variant}', 'A photo or video from a message', { response: 'file' }),
+  route('post', '/media/{id}/save', "Copy someone's photo into my own Immich library", {
+    body: c.SavePhotoRequest,
+    response: c.SavePhotoResult,
+  }),
   route('get', '/events', 'Live updates (Server-Sent Events)', { response: 'events' }),
   route('get', '/openapi.json', 'This document', { public: true }),
 ];

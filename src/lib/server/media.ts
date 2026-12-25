@@ -1,3 +1,4 @@
+import type { SavePhotoResult } from '#lib/contracts.ts';
 import { getConfig } from './config.ts';
 import { open, seal } from './crypto.ts';
 import type { Db } from './db/index.ts';
@@ -19,15 +20,23 @@ import { describeError, log } from './log.ts';
  */
 export interface MediaAccessStrategy {
   readonly name: 'shared-link';
-  grant(sender: Viewer, assetIds: string[]): Promise<{ externalId: string; secret: string }>;
+  grant(
+    sender: Viewer,
+    assetIds: string[],
+    originals: boolean,
+  ): Promise<{ externalId: string; secret: string }>;
   revoke(ownerToken: string, externalId: string): Promise<void>;
   credential(secret: string): MediaCredential;
 }
 
 export const sharedLinks: MediaAccessStrategy = {
   name: 'shared-link',
-  async grant(sender, assetIds) {
-    const { id, key } = await (await getImmich()).createShare(sender.immichToken, assetIds);
+  async grant(sender, assetIds, originals) {
+    const { id, key } = await (
+      await getImmich()
+    ).createShare(sender.immichToken, assetIds, {
+      originals,
+    });
     return { externalId: id, secret: key };
   },
   async revoke(ownerToken, externalId) {
@@ -64,21 +73,20 @@ const activeOwners = new ExpiringMap<boolean>(CHECK_MS);
 const checkedShares = new ExpiringMap<Promise<string[]>>(CHECK_MS);
 const unavailable = () => new AppError('photo_unavailable', 'This photo is no longer shared');
 
-/** Streams a photo from a message. The viewer must be a member of its conversation. */
-export async function openMessagePhoto(
-  db: Db,
-  viewer: Viewer,
-  photoId: string,
-  variant: MediaVariant,
-  range: string | null,
-): Promise<Response> {
+/**
+ * Finds a photo that this viewer may see right now: they are a member of its conversation, it was
+ * not unsent, and its owner still shares it. Everything that serves a photo starts here.
+ */
+async function requirePhoto(db: Db, viewer: Viewer, photoId: string) {
   const photo = await db
     .selectFrom('message_assets as photo')
     .innerJoin('messages', 'messages.id', 'photo.message_id')
     .innerJoin('conversation_members as member', (join) =>
       join
         .onRef('member.conversation_id', '=', 'messages.conversation_id')
-        .on('member.user_id', '=', viewer.userId),
+        .on('member.user_id', '=', viewer.userId)
+        // Nothing from before this member was added.
+        .onRef('member.joined_seq', '<', 'messages.seq'),
     )
     .innerJoin('media_grants as grant', 'grant.message_id', 'messages.id')
     .innerJoin('identities', 'identities.user_id', 'photo.owner_id')
@@ -93,6 +101,7 @@ export async function openMessagePhoto(
       'grant.secret',
       'grant.status',
       'messages.deleted_at',
+      'messages.allow_save',
       'identities.external_id as owner_immich_id',
     ])
     .where('photo.id', '=', photoId)
@@ -100,7 +109,6 @@ export async function openMessagePhoto(
   if (!photo) throw notFound('Photo');
   if (photo.deleted_at || photo.removed_at || photo.status !== 'active' || !photo.secret)
     throw unavailable();
-  if (variant === 'video' && photo.kind !== 'video') throw notFound('Video');
 
   // Two cases in which an Immich share link keeps working although it should not.
   if (!(await isOwnerActive(viewer, photo.owner_immich_id))) throw unavailable();
@@ -113,20 +121,65 @@ export async function openMessagePhoto(
     photo.message_id,
     photo.secret,
   );
+  return { ...photo, credential: strategies[photo.strategy].credential(secret) };
+}
+
+/** Streams a photo from a message. */
+export async function openMessagePhoto(
+  db: Db,
+  viewer: Viewer,
+  photoId: string,
+  variant: MediaVariant,
+  range: string | null,
+): Promise<Response> {
+  const photo = await requirePhoto(db, viewer, photoId);
+  if (variant === 'video' && photo.kind !== 'video') throw notFound('Video');
+  const immich = await getImmich();
+  return goneIfRefused(immich.openMedia(photo.credential, photo.immich_asset_id, variant, range));
+}
+
+/** The link was deleted in Immich, or the photo is in the trash. */
+async function goneIfRefused<T>(request: Promise<T>): Promise<T> {
   try {
-    return await (
-      await getImmich()
-    ).openMedia(
-      strategies[photo.strategy].credential(secret),
-      photo.immich_asset_id,
-      variant,
-      range,
-    );
+    return await request;
   } catch (error) {
-    // The link was deleted in Immich, or the photo is in the trash.
     if (error instanceof ImmichError && error.reason !== 'unavailable') throw unavailable();
     throw error;
   }
+}
+
+/**
+ * Copies the original file into the viewer's own Immich library, if the sender allowed it. Streamed
+ * from Immich to Immich: Connect keeps nothing.
+ */
+export async function savePhoto(
+  db: Db,
+  viewer: Viewer,
+  photoId: string,
+  albumId?: string,
+): Promise<SavePhotoResult['result']> {
+  const photo = await requirePhoto(db, viewer, photoId);
+  if (photo.owner_id === viewer.userId)
+    throw new AppError('invalid_request', 'This photo is already yours');
+  if (!photo.allow_save || photo.credential.type !== 'share')
+    throw new AppError('forbidden', 'The sender did not allow saving');
+  const immich = await getImmich();
+  const original = await goneIfRefused(
+    immich.openOriginal(photo.credential.key, photo.immich_asset_id),
+  );
+  let copy: { id: string; duplicate: boolean };
+  try {
+    copy = await immich.upload(viewer.immichToken, original);
+  } catch (error) {
+    await original.response.body?.cancel().catch(() => {});
+    if (error instanceof ImmichError && error.reason === 'rejected')
+      throw new AppError('invalid_request', 'Immich refused the file. Your storage may be full.');
+    throw error;
+  }
+  if (copy.duplicate && (await immich.getAsset(viewer.immichToken, copy.id))?.trashed)
+    return 'trashed';
+  if (albumId) await immich.addToAlbum(viewer.immichToken, albumId, [copy.id]);
+  return copy.duplicate ? 'already' : 'saved';
 }
 
 async function isOwnerActive(viewer: Viewer, ownerImmichId: string): Promise<boolean> {

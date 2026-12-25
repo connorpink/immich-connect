@@ -28,3 +28,4 @@ export const loginLimiter = {
     (logins ??= new RateLimiter(getConfig().LOGIN_ATTEMPTS_PER_MINUTE, 60_000)).check(key),
 };
 export const sendLimiter = new RateLimiter(60, 60_000);
+export const saveLimiter = new RateLimiter(600, 60_000);

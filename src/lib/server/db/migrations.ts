@@ -90,4 +90,20 @@ export const migrations: Record<string, Migration> = {
       await sql`alter table users add column outbox_album_id uuid`.execute(db);
     },
   },
+  '0003_groups_and_saving': {
+    async up(db) {
+      const statements = [
+        `alter table conversations drop constraint conversations_kind_check`,
+        `alter table conversations add constraint conversations_kind_check
+          check (kind in ('direct', 'group'))`,
+        `alter table conversations add column title text check (char_length(title) <= 80)`,
+        `alter table conversations add column owner_id uuid references users on delete set null`,
+        `alter table conversation_members add column joined_seq bigint not null default 0`,
+        `alter table messages add column notice text
+          check (notice in ('created', 'added', 'removed', 'left', 'renamed'))`,
+        `alter table messages add column allow_save boolean not null default false`,
+      ];
+      for (const statement of statements) await sql.raw(statement).execute(db);
+    },
+  },
 };

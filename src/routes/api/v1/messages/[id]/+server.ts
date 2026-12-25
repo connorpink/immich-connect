@@ -1,4 +1,4 @@
-import { unsendMessage } from '#lib/server/conversations.ts';
+import { unsendMessage } from '#lib/server/messages.ts';
 import { getDb } from '#lib/server/db/index.ts';
 import { authenticated, noContent, uuidParam } from '#lib/server/http.ts';
 

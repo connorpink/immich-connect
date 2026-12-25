@@ -5,6 +5,8 @@ export const MAX_MESSAGE_LENGTH = 4000;
 export const MAX_PHOTOS_PER_MESSAGE = 500;
 /** How many photos of a message are shown in the chat itself. The gallery loads the rest. */
 export const PHOTOS_IN_CHAT = 4;
+export const MAX_GROUP_SIZE = 50;
+export const MAX_TITLE_LENGTH = 80;
 
 export const Person = z.object({
   /** Immich user ID. */
@@ -33,11 +35,17 @@ export const Message = z.object({
   seq: z.number(),
   conversationId: z.uuid(),
   senderId: z.uuid(),
+  /** Also known for people who have left. */
+  senderName: z.string(),
+  /** A change to the group. `body` is then the other person's name or the new title. */
+  notice: z.enum(['created', 'added', 'removed', 'left', 'renamed']).nullable(),
   clientId: z.uuid(),
   body: z.string(),
   /** The first few. GET /messages/{id}/photos has all of them. */
   photos: z.array(MessagePhoto),
   photoCount: z.number(),
+  /** The sender lets recipients copy the originals to their own Immich library. */
+  canSave: z.boolean(),
   createdAt: z.iso.datetime(),
   unsent: z.boolean(),
 });
@@ -51,7 +59,10 @@ export const Member = z.object({
 
 export const Conversation = z.object({
   id: z.uuid(),
-  kind: z.enum(['direct']),
+  kind: z.enum(['direct', 'group']),
+  title: z.string().nullable(),
+  /** Groups only: the member who may remove others. */
+  ownerId: z.uuid().nullable(),
   members: z.array(Member),
   lastMessage: Message.nullable(),
   unreadCount: z.number(),
@@ -59,12 +70,30 @@ export const Conversation = z.object({
 
 export const StartConversationRequest = z.object({ immichUserId: z.uuid() });
 
+const People = z
+  .array(z.uuid())
+  .min(1)
+  .max(MAX_GROUP_SIZE - 1);
+const Title = z.string().trim().max(MAX_TITLE_LENGTH);
+export const CreateGroupRequest = z.object({ title: Title.default(''), immichUserIds: People });
+/** An empty title goes back to showing the members' names. */
+export const RenameGroupRequest = z.object({ title: Title });
+export const AddMembersRequest = z.object({ immichUserIds: People });
+export const CreateAlbumRequest = z.object({ name: z.string().trim().min(1).max(200) });
+export const SavePhotoRequest = z.object({ albumId: z.uuid().optional() });
+export const SavePhotoResult = z.object({
+  /** already: the library had this file. trashed: it did, but in the trash, where it was left. */
+  result: z.enum(['saved', 'already', 'trashed']),
+});
+export const Created = z.object({ id: z.uuid() });
+
 export const SendMessageRequest = z
   .object({
     /** Chosen by the client. Sending the same one twice creates one message. */
     clientId: z.uuid(),
     body: z.string().trim().max(MAX_MESSAGE_LENGTH).default(''),
     assetIds: z.array(z.uuid()).max(MAX_PHOTOS_PER_MESSAGE).default([]),
+    allowSave: z.boolean().default(false),
   })
   .refine((m) => m.body.length > 0 || m.assetIds.length > 0, 'Write something or add a photo')
   .refine((m) => new Set(m.assetIds).size === m.assetIds.length, 'The same photo is listed twice');
@@ -98,6 +127,7 @@ export const Album = z.object({
   coverId: z.uuid().nullable(),
   /** May contain photos of other people, which cannot be sent. */
   shared: z.boolean(),
+  own: z.boolean(),
 });
 export const AlbumList = z.object({ albums: z.array(Album) });
 /** People recognized in the user's photos. Unnamed ones have an empty name. */
@@ -136,3 +166,4 @@ export type FaceList = z.infer<typeof FaceList>;
 export type Outbox = z.infer<typeof Outbox>;
 export type LiveEvent = z.infer<typeof LiveEvent>;
 export type SendMessageRequest = z.infer<typeof SendMessageRequest>;
+export type SavePhotoResult = z.infer<typeof SavePhotoResult>;

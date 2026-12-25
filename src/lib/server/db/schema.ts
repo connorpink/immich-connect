@@ -2,6 +2,8 @@ import type { ColumnType, Generated } from 'kysely';
 
 type Timestamp = ColumnType<Date, Date | undefined, Date>;
 
+export type Notice = 'created' | 'added' | 'removed' | 'left' | 'renamed';
+
 export interface Database {
   users: {
     id: Generated<string>;
@@ -23,8 +25,12 @@ export interface Database {
   };
   conversations: {
     id: Generated<string>;
-    kind: 'direct';
+    kind: 'direct' | 'group';
     direct_key: string | null;
+    /** Groups only. Without one, the app shows the members' names. */
+    title: string | null;
+    /** Groups only: may remove others. */
+    owner_id: string | null;
     created_at: Timestamp;
     last_message_at: Date | null;
   };
@@ -33,6 +39,8 @@ export interface Database {
     user_id: string;
     joined_at: Timestamp;
     last_read_seq: Generated<number>;
+    /** Members see only messages after this one. */
+    joined_seq: Generated<number>;
   };
   messages: {
     id: string;
@@ -41,6 +49,10 @@ export interface Database {
     sender_id: string;
     client_id: string;
     body: string;
+    /** Set for "Ann added Ben" lines. `body` is then the other person's name or the new title. */
+    notice: Notice | null;
+    /** The sender lets recipients copy the original files. */
+    allow_save: Generated<boolean>;
     created_at: Timestamp;
     deleted_at: Date | null;
   };

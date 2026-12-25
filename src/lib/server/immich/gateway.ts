@@ -20,6 +20,7 @@ export interface ImmichAsset {
   height: number | null;
   durationMs: number | null;
   takenAt: string;
+  trashed: boolean;
   /** False for locked, hidden or trashed assets. */
   shareable: boolean;
 }
@@ -37,6 +38,7 @@ export interface ImmichAlbum {
   name: string;
   count: number;
   coverId: string | null;
+  ownerId: string;
   shared: boolean;
 }
 
@@ -44,6 +46,13 @@ export interface ImmichAlbum {
 export interface ImmichPerson {
   id: string;
   name: string;
+}
+
+export interface OriginalFile {
+  response: Response;
+  fileName: string;
+  takenAt: string;
+  modifiedAt: string;
 }
 
 export interface LoginOptions {
@@ -81,15 +90,26 @@ export interface ImmichGateway {
     skipped: number;
   }>;
   listAlbums(token: string): Promise<ImmichAlbum[]>;
-  /** Uses an existing album of this user with the same name, if there is one. */
-  createAlbum(token: string, name: string, description: string): Promise<string>;
+  findOwnAlbum(token: string, name: string): Promise<string | null>;
+  createAlbum(token: string, name: string, description?: string): Promise<string>;
+  addToAlbum(token: string, albumId: string, assetIds: string[]): Promise<void>;
+  /** When each photo was added to the album, in milliseconds. Unknown ones are left out. */
+  readAlbumAdditions(token: string, albumId: string): Promise<Map<string, number>>;
   /** The photos themselves stay in the library. */
   removeFromAlbum(token: string, albumId: string, assetIds: string[]): Promise<void>;
   listPeople(token: string): Promise<ImmichPerson[]>;
   openPersonThumbnail(token: string, personId: string): Promise<Response>;
   /** Null when the asset does not exist or this user may not see it. */
   getAsset(token: string, assetId: string): Promise<ImmichAsset | null>;
-  createShare(token: string, assetIds: string[]): Promise<{ id: string; key: string }>;
+  createShare(
+    token: string,
+    assetIds: string[],
+    options?: { originals: boolean },
+  ): Promise<{ id: string; key: string }>;
+  /** Needs a share created with `originals`. */
+  openOriginal(shareKey: string, assetId: string): Promise<OriginalFile>;
+  /** Copies a file into this user's library. A file they already have is not stored twice. */
+  upload(token: string, file: OriginalFile): Promise<{ id: string; duplicate: boolean }>;
   /** Photos of this share that their owner has since locked. Empty when the share is gone. */
   listLockedInShare(token: string, shareId: string): Promise<string[]>;
   removeFromShare(token: string, shareId: string, assetIds: string[]): Promise<void>;

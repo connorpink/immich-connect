@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { Message, MessagePage, SendMessageRequest } from '#lib/contracts.ts';
-import { listMessages, sendMessage } from '#lib/server/conversations.ts';
+import { listMessages, sendMessage } from '#lib/server/messages.ts';
 import { getDb } from '#lib/server/db/index.ts';
 import { authenticated, readBody, readQuery, reply, uuidParam } from '#lib/server/http.ts';
 import { sendLimiter } from '#lib/server/rate-limit.ts';

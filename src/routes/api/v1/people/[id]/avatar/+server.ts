@@ -1,4 +1,4 @@
-import { mayViewPerson } from '#lib/server/conversations.ts';
+import { mayViewPerson } from '#lib/server/people.ts';
 import { getDb } from '#lib/server/db/index.ts';
 import { notFound } from '#lib/server/errors.ts';
 import { authenticated, relayFile, uuidParam } from '#lib/server/http.ts';

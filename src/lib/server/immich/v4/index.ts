@@ -10,8 +10,11 @@ import {
   type MediaVariant,
 } from '../gateway.ts';
 import * as schemas from './schemas.ts';
+import { multipart, readLines, timeOfUuid } from './streams.ts';
 
 const TIMEOUT_MS = 15_000;
+/** Covers the whole copy, which for a long video can take a while. */
+const UPLOAD_TIMEOUT_MS = 30 * 60_000;
 /** Shown to the user under "Authorized devices" in Immich. */
 const DEVICE = {
   'user-agent': 'immich-connect',
@@ -32,6 +35,7 @@ export const toAsset = (dto: z.infer<typeof schemas.asset>): ImmichAsset => ({
   height: dto.height,
   durationMs: dto.duration,
   takenAt: dto.fileCreatedAt,
+  trashed: dto.isTrashed,
   shareable:
     (dto.type === 'IMAGE' || dto.type === 'VIDEO') &&
     !dto.isTrashed &&
@@ -90,13 +94,23 @@ export function createV4Gateway(immichUrl: string): ImmichGateway {
   }
 
   /** Files are streamed, so the timeout covers only the wait for the first byte. */
-  async function openFile(path: string, headers: Record<string, string>): Promise<Response> {
+  async function openFile(
+    path: string,
+    headers: Record<string, string>,
+    json?: unknown,
+  ): Promise<Response> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     let response: Response;
     try {
       response = await fetch(`${baseUrl}${path}`, {
-        headers: { ...DEVICE, ...headers },
+        method: json ? 'POST' : 'GET',
+        headers: {
+          ...DEVICE,
+          ...headers,
+          ...(json ? { 'content-type': 'application/json' } : {}),
+        },
+        body: json ? JSON.stringify(json) : undefined,
         signal: controller.signal,
         // A redirect would lead to the original file, which Connect never serves.
         redirect: 'manual',
@@ -215,19 +229,58 @@ export function createV4Gateway(immichUrl: string): ImmichGateway {
         name: album.albumName || 'Untitled album',
         count: album.assetCount,
         coverId: album.albumThumbnailAssetId,
+        ownerId: album.albumUsers[0]!.user.id,
         shared: album.shared,
       }));
     },
 
-    async createAlbum(token, name, description) {
+    async findOwnAlbum(token, name) {
       const [existing] = await call('find album', schemas.album.array(), () =>
         sdk.getAllAlbums({ name, isOwned: true }, options(token)),
       );
-      if (existing) return existing.id;
+      return existing?.id ?? null;
+    },
+
+    async createAlbum(token, name, description) {
       const created = await call('create album', schemas.album, () =>
         sdk.createAlbum({ createAlbumDto: { albumName: name, description } }, options(token)),
       );
       return created.id;
+    },
+
+    async addToAlbum(token, albumId, assetIds) {
+      await perform('add to album', () =>
+        sdk.addAssetsToAlbum({ id: albumId, bulkIdsDto: { ids: assetIds } }, options(token)),
+      );
+    },
+
+    /**
+     * Only the feed Immich's own app syncs from tells when something was added to an album. It
+     * covers all albums, so it is read line by line and never kept whole.
+     */
+    async readAlbumAdditions(token, albumId) {
+      const response = await openFile(
+        '/sync/stream',
+        { authorization: `Bearer ${token}` },
+        {
+          types: [sdk.SyncRequestType.AlbumToAssetsV1],
+        },
+      );
+      const added = new Map<string, number>();
+      try {
+        for await (const line of readLines(response)) {
+          const { type, ack, data } = schemas.albumAddition.parse(JSON.parse(line));
+          if (type !== sdk.SyncEntityType.AlbumToAssetV1 || data.albumId !== albumId) continue;
+          const time = timeOfUuid(ack.split('|')[1] ?? '');
+          if (data.assetId && time !== null) added.set(data.assetId, time);
+        }
+      } catch (error) {
+        throw new ImmichError(
+          'unavailable',
+          `read album history: ${error instanceof Error ? error.name : 'failed'}`,
+        );
+      }
+      return added;
     },
 
     async removeFromAlbum(token, albumId, assetIds) {
@@ -263,7 +316,7 @@ export function createV4Gateway(immichUrl: string): ImmichGateway {
       }
     },
 
-    async createShare(token, assetIds) {
+    async createShare(token, assetIds, { originals } = { originals: false }) {
       return call('create share link', schemas.share, () =>
         sdk.createSharedLink(
           {
@@ -272,13 +325,53 @@ export function createV4Gateway(immichUrl: string): ImmichGateway {
               assetIds,
               description: 'Immich Connect',
               allowUpload: false,
-              allowDownload: false,
-              showMetadata: false,
+              // Immich allows downloads only together with metadata.
+              allowDownload: originals,
+              showMetadata: originals,
             },
           },
           options(token),
         ),
       );
+    },
+
+    async openOriginal(shareKey, assetId) {
+      const headers = { 'x-immich-share-key': shareKey };
+      const details = await call('read original', schemas.original, () =>
+        sdk.getAssetInfo({ id: assetId }, { ...options(), headers: { ...DEVICE, ...headers } }),
+      );
+      return {
+        response: await openFile(`/assets/${encodeURIComponent(assetId)}/original`, headers),
+        fileName: details.originalFileName,
+        takenAt: details.fileCreatedAt,
+        modifiedAt: details.fileModifiedAt,
+      };
+    },
+
+    async upload(token, { response, fileName, takenAt, modifiedAt }) {
+      // Built by hand, because FormData would hold a whole video in memory.
+      const { body, contentType } = multipart(
+        { filename: fileName, fileCreatedAt: takenAt, fileModifiedAt: modifiedAt },
+        { field: 'assetData', fileName, content: response.body! },
+      );
+      let result: Response;
+      try {
+        result = await fetch(`${baseUrl}/assets`, {
+          method: 'POST',
+          headers: { ...DEVICE, authorization: `Bearer ${token}`, 'content-type': contentType },
+          body,
+          duplex: 'half',
+          signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
+        } as RequestInit);
+      } catch {
+        throw new ImmichError('unavailable', 'upload: interrupted');
+      }
+      if (!result.ok) {
+        await result.body?.cancel();
+        throw statusToError(result.status, 'upload');
+      }
+      const { id, status } = await call('upload', schemas.uploaded, () => result.json());
+      return { id, duplicate: status === 'duplicate' };
     },
 
     async listLockedInShare(token, shareId) {

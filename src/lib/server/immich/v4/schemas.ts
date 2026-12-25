@@ -31,6 +31,20 @@ export const album = z.object({
   assetCount: z.number(),
   albumThumbnailAssetId: z.uuid().nullable(),
   shared: z.boolean(),
+  /** The first entry is the owner. */
+  albumUsers: z.array(z.object({ user: z.object({ id: z.uuid() }) })).min(1),
+});
+
+export const original = z.object({
+  originalFileName: z.string(),
+  fileCreatedAt: z.string(),
+  fileModifiedAt: z.string(),
+});
+export const uploaded = z.object({ id: z.uuid(), status: z.string() });
+export const albumAddition = z.object({
+  type: z.string(),
+  ack: z.string(),
+  data: z.object({ albumId: z.string().optional(), assetId: z.string().optional() }),
 });
 
 export const people = z.object({
