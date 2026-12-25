@@ -16,6 +16,7 @@
     type LibraryPhoto,
     type Message,
   } from '#lib/contracts.ts';
+  import { newId } from '#lib/new-id.ts';
   import { dayLabel, noticeText, timeOfDay } from '#lib/format.ts';
 
   let { id }: { id: string } = $props();
@@ -37,7 +38,7 @@
   let viewing = $state.raw<{ message: Message; index: number } | null>(null);
   let list: HTMLDivElement;
   /** Kept when a send fails, so trying again cannot create a second message. */
-  let clientId = crypto.randomUUID();
+  let clientId = newId();
   let markedSeq = 0;
 
   const attachedIds = $derived(new Set(attached.map((photo) => photo.id)));
@@ -124,7 +125,7 @@
     try {
       const assetIds = attached.map((photo) => photo.id);
       merge([await api.send(id, { clientId, body, assetIds, allowSave })]);
-      clientId = crypto.randomUUID();
+      clientId = newId();
       draft = '';
       attached = [];
       if (assetIds.length) void chat.refreshOutbox().catch(() => {});

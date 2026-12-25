@@ -9,6 +9,7 @@ import {
   type MediaCredential,
   type MediaVariant,
 } from '../gateway.ts';
+import { restrictedFetch } from './allowed.ts';
 import * as schemas from './schemas.ts';
 import { multipart, readLines, timeOfUuid } from './streams.ts';
 
@@ -76,11 +77,13 @@ async function perform<T>(action: string, run: () => Promise<T>): Promise<T> {
 
 export function createV4Gateway(immichUrl: string): ImmichGateway {
   const baseUrl = `${immichUrl}/api`;
+  const send = restrictedFetch(baseUrl);
 
   // The SDK keeps credentials in a global, which would mix users up on a server. Always pass them
   // per request and never call its init().
   const options = (token?: string) => ({
     baseUrl,
+    fetch: send,
     headers: { ...DEVICE, ...(token ? { authorization: `Bearer ${token}` } : {}) },
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
@@ -103,7 +106,7 @@ export function createV4Gateway(immichUrl: string): ImmichGateway {
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     let response: Response;
     try {
-      response = await fetch(`${baseUrl}${path}`, {
+      response = await send(`${baseUrl}${path}`, {
         method: json ? 'POST' : 'GET',
         headers: {
           ...DEVICE,
@@ -356,7 +359,7 @@ export function createV4Gateway(immichUrl: string): ImmichGateway {
       );
       let result: Response;
       try {
-        result = await fetch(`${baseUrl}/assets`, {
+        result = await send(`${baseUrl}/assets`, {
           method: 'POST',
           headers: { ...DEVICE, authorization: `Bearer ${token}`, 'content-type': contentType },
           body,
