@@ -1,3 +1,5 @@
+import type { Message } from './contracts.ts';
+
 export const timeOfDay = (iso: string) =>
   new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
@@ -18,4 +20,21 @@ export function dayLabel(iso: string, now = new Date()): string {
 export function duration(ms: number | null): string {
   const seconds = Math.round((ms ?? 0) / 1000);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+/** "Ann added Ben", as seen by `me`. */
+export function noticeText(message: Message, me: string): string {
+  const who = message.senderId === me ? 'You' : message.senderName;
+  switch (message.notice) {
+    case 'created':
+      return message.body ? `${who} created “${message.body}”` : `${who} created the group`;
+    case 'added':
+      return `${who} added ${message.body}`;
+    case 'removed':
+      return `${who} removed ${message.body}`;
+    case 'renamed':
+      return message.body ? `${who} named the group “${message.body}”` : `${who} removed the name`;
+    default:
+      return `${who} left`;
+  }
 }

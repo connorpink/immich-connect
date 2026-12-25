@@ -53,7 +53,9 @@
     if (next === 'People' && !people)
       api.libraryPeople().then((result) => (people = result), failed);
     if (next === 'Albums' && !albums)
-      api.libraryAlbums().then((result) => (albums = result), failed);
+      api
+        .libraryAlbums()
+        .then((result) => (albums = result.filter((album) => album.count > 0)), failed);
     if (next === 'From Immich') chat.refreshOutbox().catch(failed);
   }
 
@@ -137,7 +139,7 @@
       here and leave that album once sent. They stay in your library.
     </p>
     {#key chat.outbox}
-      <LibraryGrid filter={{ albumId: chat.outbox.albumId ?? undefined }} bind:chosen selectAll />
+      <LibraryGrid items={chat.outbox.photos} bind:chosen selectAll />
     {/key}
   {:else if chat.outbox}
     <div class="setup">
@@ -202,14 +204,6 @@
   h3 {
     margin: 0;
     font-size: 1rem;
-  }
-  input {
-    min-height: 40px;
-    padding: 0 12px;
-    font-size: 1rem;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--bg);
   }
   .find {
     width: 100%;

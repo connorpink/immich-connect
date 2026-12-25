@@ -72,6 +72,14 @@ a {
   background: var(--accent-soft);
   color: var(--accent);
 }
+input:not([type='radio'], [type='checkbox']) {
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+}
 .icon-button {
   display: inline-grid;
   place-items: center;

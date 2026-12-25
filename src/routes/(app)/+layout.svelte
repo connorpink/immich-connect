@@ -8,7 +8,7 @@
   import Icon from '#lib/components/Icon.svelte';
   import PeoplePicker from '#lib/components/PeoplePicker.svelte';
   import type { Conversation } from '#lib/contracts.ts';
-  import { dayLabel, timeOfDay } from '#lib/format.ts';
+  import { dayLabel, noticeText, timeOfDay } from '#lib/format.ts';
 
   let { data, children } = $props();
   const chat = new Chat(untrack(() => data.me));
@@ -18,9 +18,17 @@
 
   $effect(() => chat.connect());
 
-  function summary({ lastMessage }: Conversation): string {
+  // The open chat is gone: this person left the group or was removed from it.
+  $effect(() => {
+    const open = page.params.id;
+    if (chat.loaded && open && !chat.conversations.some(({ id }) => id === open)) void goto('/');
+  });
+
+  function summary({ kind, lastMessage }: Conversation): string {
     if (!lastMessage) return 'Say hello';
-    const you = lastMessage.senderId === chat.me.id ? 'You: ' : '';
+    if (lastMessage.notice) return noticeText(lastMessage, chat.me.id);
+    const others = kind === 'group' ? `${lastMessage.senderName}: ` : '';
+    const you = lastMessage.senderId === chat.me.id ? 'You: ' : others;
     if (lastMessage.unsent) return `${you}Message unsent`;
     if (lastMessage.body) return you + lastMessage.body;
     const count = lastMessage.photoCount;
@@ -58,15 +66,19 @@
     {/if}
     <nav aria-label="Chats">
       {#each chat.conversations as conversation (conversation.id)}
-        {const other = $derived(chat.other(conversation))}
+        {const other = $derived(chat.others(conversation)[0])}
         <a
           href="/c/{conversation.id}"
           aria-current={page.params.id === conversation.id ? 'page' : undefined}
         >
-          <Avatar immichUserId={other.immichUserId} name={other.name} />
+          {#if conversation.kind === 'group' || !other}
+            <Avatar group name={chat.title(conversation)} />
+          {:else}
+            <Avatar immichUserId={other.immichUserId} name={other.name} />
+          {/if}
           <span class="text">
             <span class="row">
-              <strong>{other.name}</strong>
+              <strong>{chat.title(conversation)}</strong>
               <small class="muted">{when(conversation)}</small>
             </span>
             <span class="row">
@@ -161,6 +173,14 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+  }
+  strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  small {
+    flex: none;
   }
   .preview {
     overflow: hidden;

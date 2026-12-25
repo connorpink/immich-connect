@@ -1,11 +1,22 @@
 <script lang="ts">
   import type { MessagePhoto } from '../contracts.ts';
   import Icon from './Icon.svelte';
+  import SaveDialog from './SaveDialog.svelte';
 
-  let { photos, start, onclose }: { photos: MessagePhoto[]; start: number; onclose: () => void } =
-    $props();
+  let {
+    photos,
+    start,
+    canSave = false,
+    onclose,
+  }: {
+    photos: MessagePhoto[];
+    start: number;
+    canSave?: boolean;
+    onclose: () => void;
+  } = $props();
   // svelte-ignore state_referenced_locally
   let index = $state(start);
+  let saving = $state<string | null>(null);
   const photo = $derived(photos[index]!);
   const move = (by: number) => {
     if (photos[index + by]) index += by;
@@ -29,6 +40,11 @@
   <button class="icon-button close" aria-label="Close" onclick={() => dialog.close()}>
     <Icon name="close" />
   </button>
+  {#if canSave}
+    <button class="icon-button save" aria-label="Save" onclick={() => (saving = photo.id)}>
+      <Icon name="save" />
+    </button>
+  {/if}
   {#if photos[index - 1]}
     <button class="icon-button previous" aria-label="Previous" onclick={() => move(-1)}>
       <Icon name="back" />
@@ -47,6 +63,9 @@
     <img src="/api/v1/media/{photo.id}/preview" alt="" />
   {/if}
 </dialog>
+{#if saving}
+  <SaveDialog load={async () => [saving!]} count={1} onclose={() => (saving = null)} />
+{/if}
 
 <style>
   dialog {
@@ -77,6 +96,10 @@
   .close {
     top: 12px;
     right: 12px;
+  }
+  .save {
+    top: 12px;
+    right: 68px;
   }
   .previous {
     left: 12px;

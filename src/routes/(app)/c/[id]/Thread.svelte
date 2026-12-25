@@ -4,22 +4,25 @@
   import type { Chat } from '#lib/chat.svelte.ts';
   import Avatar from '#lib/components/Avatar.svelte';
   import Gallery from '#lib/components/Gallery.svelte';
+  import GroupInfo from '#lib/components/GroupInfo.svelte';
   import Icon from '#lib/components/Icon.svelte';
   import Lightbox from '#lib/components/Lightbox.svelte';
   import MessagePhotos from '#lib/components/MessagePhotos.svelte';
   import PhotoPicker from '#lib/components/PhotoPicker.svelte';
+  import SaveDialog from '#lib/components/SaveDialog.svelte';
   import {
     MAX_MESSAGE_LENGTH,
     MAX_PHOTOS_PER_MESSAGE,
     type LibraryPhoto,
     type Message,
   } from '#lib/contracts.ts';
-  import { dayLabel, timeOfDay } from '#lib/format.ts';
+  import { dayLabel, noticeText, timeOfDay } from '#lib/format.ts';
 
   let { id }: { id: string } = $props();
   const chat = getContext<Chat>('chat');
 
   const ATTACHED_SHOWN = 6;
+  const ALLOW_SAVE = 'connect.allowSave';
   let messages = $state<Message[]>([]);
   let hasMore = $state(false);
   let loaded = $state(false);
@@ -28,6 +31,9 @@
   let attached = $state<LibraryPhoto[]>([]);
   let picking = $state(false);
   let sending = $state(false);
+  let showGroup = $state(false);
+  let saving = $state.raw<Message | null>(null);
+  let allowSave = $state(true);
   let viewing = $state.raw<{ message: Message; index: number } | null>(null);
   let list: HTMLDivElement;
   /** Kept when a send fails, so trying again cannot create a second message. */
@@ -39,8 +45,12 @@
   const room = $derived(MAX_PHOTOS_PER_MESSAGE - attached.length);
 
   const conversation = $derived(chat.conversations.find((c) => c.id === id));
-  const other = $derived(conversation && chat.other(conversation));
-  const lastMine = $derived(messages.findLast((m) => m.senderId === chat.me.id && !m.unsent));
+  const isGroup = $derived(conversation?.kind === 'group');
+  const others = $derived(conversation ? chat.others(conversation) : []);
+  const title = $derived(conversation ? chat.title(conversation) : '');
+  const lastMine = $derived(
+    messages.findLast((m) => m.senderId === chat.me.id && !m.unsent && !m.notice),
+  );
 
   const nearBottom = () => list.scrollHeight - list.scrollTop - list.clientHeight < 120;
   async function scrollToEnd() {
@@ -88,6 +98,24 @@
     }
   }
 
+  function seenBy(message: Message): string {
+    const readers = others.filter((member) => member.lastReadSeq >= message.seq);
+    if (readers.length === 0) return '';
+    if (!isGroup || readers.length === others.length) return '· Seen';
+    return `· Seen by ${readers.map((member) => member.name).join(', ')}`;
+  }
+
+  async function allPhotoIds(message: Message): Promise<string[]> {
+    const ids: string[] = [];
+    let after: number | undefined;
+    do {
+      const page = await api.messagePhotos(message.id, after);
+      ids.push(...page.photos.map((photo) => photo.id));
+      after = page.next ?? undefined;
+    } while (after !== undefined);
+    return ids;
+  }
+
   async function send() {
     const body = draft.trim();
     if (sending || (!body && attached.length === 0)) return;
@@ -95,7 +123,7 @@
     error = '';
     try {
       const assetIds = attached.map((photo) => photo.id);
-      merge([await api.send(id, { clientId, body, assetIds })]);
+      merge([await api.send(id, { clientId, body, assetIds, allowSave })]);
       clientId = crypto.randomUUID();
       draft = '';
       attached = [];
@@ -110,10 +138,10 @@
 
   async function unsend(message: Message) {
     const what = message.photos.length ? 'this message and its photos' : 'this message';
-    if (!confirm(`Unsend ${what} for both of you?`)) return;
+    if (!confirm(`Unsend ${what} for everyone?`)) return;
     try {
       await api.unsend(message.id);
-      merge([{ ...message, body: '', photos: [], photoCount: 0, unsent: true }]);
+      merge([{ ...message, body: '', photos: [], photoCount: 0, canSave: false, unsent: true }]);
     } catch (cause) {
       error = errorText(cause);
     }
@@ -131,6 +159,8 @@
   }
 
   onMount(() => {
+    // Remembered on this device, so the choice is made once.
+    allowSave = localStorage.getItem(ALLOW_SAVE) !== 'no';
     void loadNewest();
     return chat.onEvent((event) => {
       if (event.type === 'message' && event.conversationId === id) void loadNewest();
@@ -140,12 +170,19 @@
 
 <svelte:document onvisibilitychange={markRead} />
 
-<section aria-label={other ? `Chat with ${other.name}` : 'Chat'}>
+<section aria-label="Chat with {title}">
   <header>
     <a class="icon-button back" href="/" aria-label="Back to chats"><Icon name="back" /></a>
-    {#if other}
-      <Avatar immichUserId={other.immichUserId} name={other.name} size={36} />
-      <h2>{other.name}</h2>
+    {#if isGroup}
+      <Avatar group name={title} size={36} />
+      <h2>{title}</h2>
+      <button class="button quiet people" onclick={() => (showGroup = true)}>
+        {conversation?.members.length}
+        {conversation?.members.length === 1 ? 'person' : 'people'}
+      </button>
+    {:else if others[0]}
+      <Avatar immichUserId={others[0].immichUserId} name={others[0].name} size={36} />
+      <h2>{title}</h2>
     {/if}
   </header>
 
@@ -161,31 +198,43 @@
       {const day = $derived(dayLabel(message.createdAt))}
       {const previous = $derived(messages[index - 1])}
       {#if !previous || dayLabel(previous.createdAt) !== day}<p class="day muted">{day}</p>{/if}
-      <article class={{ mine }}>
-        <div class="bubbles">
-          {#if message.unsent}
-            <p class="bubble unsent">Message unsent</p>
-          {:else}
-            {#if message.photos.length}
-              <MessagePhotos
-                photos={message.photos}
-                count={message.photoCount}
-                onopen={(index) => (viewing = { message, index })}
-              />
-            {/if}
-            {#if message.body}<p class="bubble">{message.body}</p>{/if}
+      {#if message.notice}
+        <p class="day muted">{noticeText(message, chat.me.id)}</p>
+      {:else}
+        <article class={{ mine }}>
+          {#if isGroup && !mine}
+            <span class="sender muted">{message.senderName}</span>
           {/if}
-          <small class="muted">
-            {timeOfDay(message.createdAt)}
-            {#if message.id === lastMine?.id && other && other.lastReadSeq >= message.seq}· Seen{/if}
-          </small>
-        </div>
-        {#if mine && !message.unsent}
-          <button class="icon-button unsend" aria-label="Unsend" onclick={() => unsend(message)}>
-            <Icon name="trash" size={18} />
-          </button>
-        {/if}
-      </article>
+          <div class="bubbles">
+            {#if message.unsent}
+              <p class="bubble unsent">Message unsent</p>
+            {:else}
+              {#if message.photos.length}
+                <MessagePhotos
+                  photos={message.photos}
+                  count={message.photoCount}
+                  onopen={(index) => (viewing = { message, index })}
+                />
+              {/if}
+              {#if message.body}<p class="bubble">{message.body}</p>{/if}
+            {/if}
+            <small class="muted">
+              {timeOfDay(message.createdAt)}
+              {#if message.id === lastMine?.id}{seenBy(message)}{/if}
+            </small>
+          </div>
+          {#if !mine && message.canSave}
+            <button class="icon-button" aria-label="Save" onclick={() => (saving = message)}>
+              <Icon name="save" size={18} />
+            </button>
+          {/if}
+          {#if mine && !message.unsent}
+            <button class="icon-button unsend" aria-label="Unsend" onclick={() => unsend(message)}>
+              <Icon name="trash" size={18} />
+            </button>
+          {/if}
+        </article>
+      {/if}
     {/each}
   </div>
 
@@ -245,6 +294,19 @@
         {/if}
       </ul>
     {/if}
+    {#if attached.length}
+      <label class="allow">
+        <input
+          type="checkbox"
+          bind:checked={allowSave}
+          onchange={() => localStorage.setItem(ALLOW_SAVE, allowSave ? 'yes' : 'no')}
+        />
+        <span>
+          Recipients can save the originals
+          <small class="muted">These include location and camera details</small>
+        </span>
+      </label>
+    {/if}
     <div class="compose">
       <button
         type="button"
@@ -287,14 +349,28 @@
   <Gallery
     messageId={viewing.message.id}
     count={viewing.message.photoCount}
+    canSave={viewing.message.canSave && viewing.message.senderId !== chat.me.id}
+    onsave={() => (saving = viewing!.message)}
     onclose={() => (viewing = null)}
   />
 {:else if viewing}
   <Lightbox
     photos={viewing.message.photos}
     start={viewing.index}
+    canSave={viewing.message.canSave && viewing.message.senderId !== chat.me.id}
     onclose={() => (viewing = null)}
   />
+{/if}
+
+{#if saving}
+  <SaveDialog
+    load={() => allPhotoIds(saving!)}
+    count={saving.photoCount}
+    onclose={() => (saving = null)}
+  />
+{/if}
+{#if showGroup && conversation}
+  <GroupInfo {conversation} onclose={() => (showGroup = false)} />
 {/if}
 
 <style>
@@ -312,6 +388,10 @@
     border-bottom: 1px solid var(--line);
   }
   h2 {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: 1.05rem;
   }
   .back {
@@ -339,9 +419,37 @@
     padding: 8px;
   }
   article {
+    flex-wrap: wrap;
     display: flex;
     align-items: center;
     gap: 4px;
+  }
+  .sender {
+    flex-basis: 100%;
+    padding-inline-start: 14px;
+    font-size: 0.8rem;
+    font-weight: 600;
+  }
+  .people {
+    margin-inline-start: auto;
+    flex: none;
+    font-size: 0.9rem;
+  }
+  .allow {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 6px 10px;
+    font-size: 0.92rem;
+  }
+  .allow small {
+    display: block;
+    padding: 0;
+  }
+  .allow input {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--mine);
   }
   .mine {
     flex-direction: row-reverse;

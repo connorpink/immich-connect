@@ -77,6 +77,9 @@
     overflow-y: auto;
     padding: 12px;
   }
+  footer:not(:has(*)) {
+    display: none;
+  }
   footer {
     padding: 12px 20px;
     border-top: 1px solid var(--line);

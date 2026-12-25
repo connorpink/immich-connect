@@ -5,13 +5,23 @@
   import { whenVisible } from '../when-visible.ts';
 
   let {
-    filter,
+    filter = {},
+    items,
     chosen = $bindable(),
     selectAll = false,
-  }: { filter: LibraryFilter; chosen: LibraryPhoto[]; selectAll?: boolean } = $props();
+  }: {
+    filter?: LibraryFilter;
+    /** Shows exactly these instead of asking the library. */
+    items?: LibraryPhoto[];
+    chosen: LibraryPhoto[];
+    selectAll?: boolean;
+  } = $props();
 
-  let photos = $state<LibraryPhoto[]>([]);
-  let cursor = $state<string | null | undefined>(undefined);
+  // Both are fixed for the lifetime of this grid: another list gets a new grid.
+  // svelte-ignore state_referenced_locally
+  let photos = $state<LibraryPhoto[]>(items ? [...items] : []);
+  // svelte-ignore state_referenced_locally
+  let cursor = $state<string | null | undefined>(items ? null : undefined);
   let loading = $state(false);
   let selecting = $state(false);
   let error = $state('');
@@ -40,6 +50,11 @@
   }
 
   async function chooseAll() {
+    if (items) {
+      const added = items.filter((photo) => !order.has(photo.id));
+      chosen = [...chosen, ...added].slice(0, MAX_PHOTOS_PER_MESSAGE);
+      return;
+    }
     selecting = true;
     error = '';
     try {

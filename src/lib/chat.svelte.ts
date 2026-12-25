@@ -26,8 +26,17 @@ export class Chat {
     this.outbox = await api.outbox();
   }
 
-  other(conversation: Conversation) {
-    return conversation.members.find((member) => member.id !== this.me.id)!;
+  others(conversation: Conversation) {
+    return conversation.members.filter((member) => member.id !== this.me.id);
+  }
+
+  title(conversation: Conversation): string {
+    if (conversation.title) return conversation.title;
+    return (
+      this.others(conversation)
+        .map((member) => member.name)
+        .join(', ') || 'Only you'
+    );
   }
 
   onEvent(listener: Listener) {

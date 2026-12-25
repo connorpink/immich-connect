@@ -1,16 +1,21 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
+
   let {
-    immichUserId,
+    immichUserId = '',
     name,
     size = 44,
-  }: { immichUserId: string; name: string; size?: number } = $props();
+    group = false,
+  }: { immichUserId?: string; name: string; size?: number; group?: boolean } = $props();
   let failed = $state(false);
-  const hue = $derived([...immichUserId].reduce((sum, c) => sum + c.charCodeAt(0) * 7, 0) % 360);
+  const hue = $derived(
+    [...(immichUserId || name)].reduce((sum, c) => sum + c.charCodeAt(0) * 7, 0) % 360,
+  );
 </script>
 
 <span class="avatar" style:--size="{size}px" style:--hue={hue} aria-hidden="true">
-  {name.slice(0, 1).toUpperCase()}
-  {#if !failed}
+  {#if group}<Icon name="group" size={size * 0.55} />{:else}{name.slice(0, 1).toUpperCase()}{/if}
+  {#if !failed && !group}
     <img src="/api/v1/people/{immichUserId}/avatar" alt="" onerror={() => (failed = true)} />
   {/if}
 </span>

@@ -47,6 +47,14 @@ export const api = {
   people: async () => (await read(c.PeopleList, '/people')).people,
   startConversation: async (immichUserId: string) =>
     ((await (await request('/conversations', post({ immichUserId }))).json()) as { id: string }).id,
+  createGroup: async (title: string, immichUserIds: string[]) =>
+    (await read(c.Created, '/groups', post({ title, immichUserIds }))).id,
+  renameGroup: (id: string, title: string) =>
+    request(`/conversations/${id}`, { ...post({ title }), method: 'PATCH' }),
+  addMembers: (id: string, immichUserIds: string[]) =>
+    request(`/conversations/${id}/members`, post({ immichUserIds })),
+  removeMember: (id: string, userId: string) =>
+    request(`/conversations/${id}/members/${userId}`, { method: 'DELETE' }),
   messages: (id: string, before?: number) =>
     read(c.MessagePage, `/conversations/${id}/messages${query({ before })}`),
   send: (id: string, message: c.SendMessageRequest) =>
@@ -59,6 +67,10 @@ export const api = {
     read(c.LibraryPage, `/library${query({ ...options })}`),
   libraryAlbums: async () => (await read(c.AlbumList, '/library/albums')).albums,
   libraryPeople: async () => (await read(c.FaceList, '/library/people')).people,
+  createAlbum: async (name: string) =>
+    (await read(c.Created, '/library/albums', post({ name }))).id,
+  savePhoto: async (id: string, albumId?: string) =>
+    (await read(c.SavePhotoResult, `/media/${id}/save`, post({ albumId }))).result,
   outbox: () => read(c.Outbox, '/outbox'),
   setUpOutbox: () => read(c.Outbox, '/outbox', { method: 'POST' }),
   clearOutbox: (assetIds: string[]) => request('/outbox/clear', post({ assetIds })),

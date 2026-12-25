@@ -99,12 +99,4 @@
     gap: 4px;
     font-size: 0.9rem;
   }
-  input {
-    min-height: 44px;
-    padding: 0 12px;
-    font-size: 1rem;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--bg);
-  }
 </style>

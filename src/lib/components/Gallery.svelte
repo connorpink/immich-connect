@@ -6,8 +6,19 @@
   import Lightbox from './Lightbox.svelte';
   import Modal from './Modal.svelte';
 
-  let { messageId, count, onclose }: { messageId: string; count: number; onclose: () => void } =
-    $props();
+  let {
+    messageId,
+    count,
+    canSave,
+    onsave,
+    onclose,
+  }: {
+    messageId: string;
+    count: number;
+    canSave: boolean;
+    onsave: () => void;
+    onclose: () => void;
+  } = $props();
   let photos = $state<MessagePhoto[]>([]);
   let next = $state<number | null | undefined>(undefined);
   let viewing = $state<number | null>(null);
@@ -58,10 +69,13 @@
   {:else if next !== null}
     {#key next}<p class="muted" {@attach whenVisible(loadMore)}>Loading…</p>{/key}
   {/if}
+  {#snippet footer()}
+    {#if canSave}<button class="button quiet" onclick={onsave}>Save all {count}</button>{/if}
+  {/snippet}
 </Modal>
 
 {#if viewing !== null}
-  <Lightbox {photos} start={viewing} onclose={() => (viewing = null)} />
+  <Lightbox {photos} start={viewing} {canSave} onclose={() => (viewing = null)} />
 {/if}
 
 <style>

@@ -3,25 +3,24 @@
   import { goto } from '$app/navigation';
   import { api, errorText } from '../api.ts';
   import type { Chat } from '../chat.svelte.ts';
-  import type { Person } from '../contracts.ts';
-  import Avatar from './Avatar.svelte';
+  import { MAX_TITLE_LENGTH } from '../contracts.ts';
   import Modal from './Modal.svelte';
+  import PeopleChooser from './PeopleChooser.svelte';
 
   let { onclose }: { onclose: () => void } = $props();
   const chat = getContext<Chat>('chat');
-  let people = $state<Person[] | null>(null);
+  let group = $state(false);
+  let title = $state('');
+  let chosen = $state.raw<string[]>([]);
   let error = $state('');
   let busy = $state(false);
 
-  api.people().then(
-    (result) => (people = result),
-    (cause) => (error = errorText(cause)),
-  );
-
-  async function open(person: Person) {
+  async function open(create: () => Promise<string>) {
+    if (busy) return;
     busy = true;
+    error = '';
     try {
-      const id = await api.startConversation(person.id);
+      const id = await create();
       await chat.refresh();
       onclose();
       await goto(`/c/${id}`);
@@ -32,32 +31,39 @@
   }
 </script>
 
-<Modal title="New chat" {onclose}>
+<Modal title={group ? 'New group' : 'New chat'} {onclose}>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
-  {#if people === null && !error}
-    <p class="muted">Loading people…</p>
-  {:else if people?.length === 0}
-    <p class="muted">No one to show. Your Immich server may keep its user list private.</p>
+  {#if group}
+    <label>
+      Group name (optional)
+      <input maxlength={MAX_TITLE_LENGTH} bind:value={title} />
+    </label>
+    <PeopleChooser bind:chosen />
+  {:else}
+    <button class="button quiet" onclick={() => (group = true)}>New group</button>
+    <PeopleChooser chosen={[]} onpick={(person) => open(() => api.startConversation(person.id))} />
   {/if}
-  {#each people ?? [] as person (person.id)}
-    <button class="person" disabled={busy} onclick={() => open(person)}>
-      <Avatar immichUserId={person.id} name={person.name} />
-      {person.name}
-    </button>
-  {/each}
+  {#snippet footer()}
+    {#if group}
+      <button
+        class="button"
+        disabled={busy || chosen.length === 0}
+        onclick={() => open(() => api.createGroup(title, chosen))}
+      >
+        Create group{chosen.length ? ` with ${chosen.length}` : ''}
+      </button>
+    {/if}
+  {/snippet}
 </Modal>
 
 <style>
-  .person {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    width: 100%;
-    padding: 10px;
-    border-radius: 12px;
-    text-align: start;
+  label {
+    display: grid;
+    gap: 4px;
+    margin-bottom: 12px;
+    font-size: 0.9rem;
   }
-  .person:hover {
-    background: var(--accent-soft);
+  .quiet {
+    margin-bottom: 8px;
   }
 </style>
