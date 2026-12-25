@@ -3,12 +3,13 @@ import { readFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 
 const svg = readFileSync('static/icon.svg', 'utf8');
-/** Phones cut out their own shape: no rounded corners, and the bubble stays away from the edge. */
+/** Phones cut out their own shape: no rounded corners, and the petals stay away from the edge. */
 const filled = (scale: number) => {
   const square = svg.replace(' rx="116"', '');
-  const small = `<g transform="translate(256 256) scale(${scale}) translate(-256 -256)" clip-path`;
-  const result = square.replace('<g clip-path', small);
-  if (square === svg || result === square) throw new Error('icon.svg has changed: adjust this');
+  const small = `<g transform="translate(256 256) scale(${scale}) translate(-256 -256)"><g id="mark"`;
+  const result = square.replace('<g id="mark"', small).replace('</svg>', '</g></svg>');
+  if (square === svg || !result.includes(small))
+    throw new Error('icon.svg has changed: adjust this');
   return result;
 };
 

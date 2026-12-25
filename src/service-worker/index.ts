@@ -13,7 +13,9 @@ const FILES = new Set([...immutable, ...assets].map(({ path }) => `/${path.repla
 const OFFLINE = '/offline.html';
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll([...FILES])));
+  // Asks the server even if the browser holds a copy: proxies may let it keep an old one for hours.
+  const files = [...FILES].map((path) => new Request(path, { cache: 'no-cache' }));
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(files)));
 });
 
 self.addEventListener('activate', (event) => {
