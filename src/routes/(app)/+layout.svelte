@@ -127,7 +127,7 @@ The frame of all signed-in pages: the chat list and the live connection.
   .app {
     height: var(--app-height);
     display: grid;
-    grid-template-columns: 320px 1fr;
+    grid-template-columns: 320px minmax(0, 1fr);
   }
   aside {
     display: flex;
@@ -229,7 +229,8 @@ The frame of all signed-in pages: the chat list and the live connection.
   }
   @media (max-width: 720px) {
     .app {
-      grid-template-columns: 1fr;
+      /* Not just 1fr: that grows with the longest message in the list. */
+      grid-template-columns: minmax(0, 1fr);
     }
     .app:not(.reading) main,
     .app.reading aside {

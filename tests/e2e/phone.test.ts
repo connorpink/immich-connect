@@ -66,6 +66,43 @@ test('every screen fits', async ({ browser }) => {
   expect(problems).toEqual([]);
 });
 
+test('long names and messages do not stretch the page', async ({ browser }) => {
+  const words = 'A message like people really write them, going on for a while. '.repeat(5);
+  const link = `https://example.com/${'x'.repeat(300)}`;
+  const run = Date.now();
+  const [me, other, third] = await Promise.all([
+    createPerson('Dan'),
+    createPerson(`Bartholomew Featherstonehaugh Cholmondeley ${run}${Math.random()}`),
+    createPerson(`Unbroken${'n'.repeat(60)}`),
+  ]);
+  const start = async (path: string, json: unknown) => (await me.client.post(path, json)).id;
+  const chat = await start('/conversations', { immichUserId: other.immichId });
+  const group = await start('/groups', {
+    title: 'A very long name for a group of three people',
+    immichUserIds: [other.immichId, third.immichId],
+  });
+  await send(me, chat, { body: link });
+  await send(other, chat, { body: words });
+  await send(me, group, { body: link });
+
+  const { page } = await signIn(browser, me.email, 'password');
+  await expect(page.getByRole('link', { name: /A message like people/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'New chat' })).toBeInViewport({ ratio: 1 });
+  await expectFits(page, 'list');
+  await page.getByRole('button', { name: 'New chat' }).click();
+  await expect(page.getByRole('dialog').getByRole('button', { name: other.name })).toBeVisible();
+  await expectFits(page, 'new chat');
+  for (const id of [chat, group]) {
+    await page.goto(`/c/${id}`);
+    await expect(page.getByRole('article').first()).toBeVisible();
+    await expectFits(page, 'chat');
+  }
+  await page.getByRole('button', { name: '3 people' }).click();
+  await expect(page.getByRole('dialog').getByText(third.name)).toBeVisible();
+  await expectFits(page, 'group');
+  await Promise.all([me, other, third].map((person) => person.remove()));
+});
+
 test("the phone's Back leaves the app, not back into the chat", async ({ browser }) => {
   const { page } = await signIn(browser, ben.email, 'password');
   const before = await page.evaluate(() => history.length);
