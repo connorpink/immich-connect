@@ -26,6 +26,9 @@ make_env() {
   echo "Created $ENV_FILE"
 }
 
+# Tests run against the container, so it must hold the current code. Quick when nothing changed.
+update_connect() { compose up -d --build --wait connect >/dev/null 2>&1 || compose up -d --build --wait connect; }
+
 load_env() { set -a; source "$ENV_FILE"; set +a; }
 host_env() {
   load_env
@@ -38,8 +41,8 @@ case "${1:-}" in
   backend) make_env; compose up -d --wait immich dex connect-db ;;
   seed) shift; host_env; pnpm exec tsx scripts/seed.ts "$@" ;;
   dev) host_env; compose stop connect; pnpm dev ;;
-  test) shift; host_env; pnpm build >/dev/null; pnpm test:integration "$@" ;;
-  e2e) shift; host_env; pnpm test:e2e "$@" ;;
+  test) shift; host_env; update_connect; pnpm build >/dev/null; pnpm test:integration "$@" ;;
+  e2e) shift; host_env; update_connect; pnpm test:e2e "$@" ;;
   mutate) host_env; pnpm exec tsx scripts/mutate.ts ;;
   status) compose ps ;;
   logs) shift; compose logs --tail 100 "$@" ;;
