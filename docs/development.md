@@ -10,7 +10,7 @@
 | `seed`                     | Add test accounts and generated photos. Safe to repeat             |
 | `seed --large`             | Also give Alice 3000 photos over eight years. Takes about a minute |
 | `backend` then `dev`       | Run Connect from source with live reload                           |
-| `test`, `e2e`              | See [testing](testing.md)                                          |
+| `test`, `e2e`, `mutate`    | See [testing](testing.md)                                          |
 | `status`, `logs [service]` | Look inside                                                        |
 | `down`                     | Stop, keeping data                                                 |
 | `reset`                    | **Delete all stack data**, then start and seed again               |
@@ -32,6 +32,6 @@ Machine learning is off to save memory. The seed adds people and faces by hand i
 
 - Only `src/lib/server/immich/` may know Immich's API.
 - Every API route uses `authenticated(...)`, validates input with a contract, and is listed in `openapi.ts`.
-- Conversation queries go through `requireMember` or join on the viewer's membership.
+- Conversation queries go through `requireMember` or join on the viewer's membership, and respect `joined_seq`.
 - Never edit a released migration; add a new one.
 - Never log message text, tokens or addresses.

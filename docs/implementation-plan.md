@@ -10,9 +10,10 @@
 | 4   | Text messaging                      | Messages persist; non-members are refused                                                                               | Done             |
 | 5   | Photo sharing                       | A recipient sees the photo without partner sharing; outsiders are refused; no key reaches a browser; no media is stored | Done             |
 | 6   | Large libraries                     | Photos can be found by date, person and album; 500 can be sent at once; photos can be chosen in the Immich app          | Done             |
-| 7   | First deployment                    | Runs beside a real Immich over HTTPS with Authentik                                                                     | Needs a decision |
-| 8   | Friend requests, replies, reactions |                                                                                                                         | Later            |
-| 9   | Groups, galleries, push, mobile     |                                                                                                                         | Later            |
+| 7   | Groups and saving                   | New and removed members see only what they should; a saved original is identical and lands in the recipient's own album | Done             |
+| 8   | First deployment                    | Runs beside a real Immich over HTTPS with Authentik                                                                     | Needs a decision |
+| 9   | Friend requests, replies, reactions |                                                                                                                         | Later            |
+| 10  | Galleries, push, mobile             |                                                                                                                         | Later            |
 
 ## Before the first deployment
 

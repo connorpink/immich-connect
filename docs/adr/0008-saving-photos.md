@@ -1,0 +1,11 @@
+# 8. Saving copies the original into the recipient's Immich
+
+**Decision.** A recipient can save a shared photo to their own library, and to one of their albums, if the sender allowed it for that message. Connect streams the original from the sender's share link into an upload made with the recipient's own session. Connect keeps nothing.
+
+**Why.** Immich does not let users put someone else's photo in their own album without a shared album or partner sharing. A copy also survives when the sender unsends the message or deletes the photo. Immich compares checksums, so a photo the recipient already has is not stored twice.
+
+**The sender decides**, because an original contains its location and camera details, while the previews shown in a chat do not. The choice is made when sending. It is on by default and remembered per browser.
+
+**Cost.** Copies use the recipient's storage quota. Links for such messages must allow downloads and metadata, so a leaked key would reveal more. Only the still image of a live or motion photo is copied.
+
+**Revisit** if Immich lets users reference each other's photos.

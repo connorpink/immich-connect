@@ -1,17 +1,18 @@
 # Immich Connect
 
-A self-hosted companion app for [Immich](https://immich.app). People on the same Immich server can chat and share photos and videos from their libraries. Connect runs next to an unmodified Immich and stores no copies of media.
+A self-hosted companion app for [Immich](https://immich.app). People on the same Immich server can chat and share photos and videos from their libraries. Connect runs next to an unmodified Immich and keeps no copies of media itself.
 
 **Status:** early proof of concept, tested with Immich 4.0.1 only. Not yet ready for production.
 
 ## What works
 
 - Sign in through Immich's own OIDC provider (such as Authentik), or with an Immich email and password
-- Find the people Immich lets you see, and chat one to one with live updates, unread counts and read receipts
+- Find the people Immich lets you see, and chat one to one or in groups of up to 50, with live updates, unread counts and read receipts
 - Find your photos by date, person or album, or choose them in the Immich app
 - Share up to 500 of your own photos or videos per message, and unsend them
+- Save photos others shared to your own Immich library or album, if the sender allows it
 
-Not there yet: groups, friend requests, replies, reactions, galleries, push notifications and mobile apps.
+Not there yet: friend requests, replies, reactions, galleries, push notifications and mobile apps.
 
 Connect is **not** end-to-end encrypted. Whoever runs the server can read messages.
 
@@ -36,7 +37,7 @@ ssh -L 13100:127.0.0.1:13100 -L 15556:127.0.0.1:15556 -L 12283:127.0.0.1:12283 u
 
 ## Choosing photos in the Immich app
 
-Turn this on once under **Add photos → From Immich**. Connect then adds a private album called "Send with Connect" to your Immich. Select photos in Immich, add them to that album, and they wait in Connect until you send them. Sending empties the album; the photos stay in your library. Delete the album to turn this off.
+Turn this on once under **Add photos → From Immich**. Connect then adds a private album called "Send with Connect" to your Immich. Select photos in Immich, add them to that album, and they wait in Connect, latest added first, until you send them. Sending empties the album; the photos stay in your library. Delete the album to turn this off.
 
 ## Settings
 

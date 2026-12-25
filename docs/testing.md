@@ -1,27 +1,39 @@
 # Testing
 
-| Command                   | What it covers                                                       | Needs                                                                 |
-| ------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `pnpm check && pnpm lint` | Types, style, and that only the adapter uses the Immich SDK          | Nothing                                                               |
-| `pnpm test:unit`          | Encryption, log redaction, limits, version choice, API documentation | Nothing                                                               |
-| `./scripts/stack.sh test` | Connect and its Immich adapter against real servers                  | `up` and `seed`                                                       |
-| `./scripts/stack.sh e2e`  | Two people using the app in a browser, including OIDC login          | `up`, `seed` and `pnpm exec playwright install --only-shell chromium` |
+| Command                     | What it covers                                                                                     | Needs                                                                 |
+| --------------------------- | -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `pnpm check && pnpm lint`   | Types, style, and that only the adapter uses the Immich SDK                                        | Nothing                                                               |
+| `pnpm test:unit`            | Encryption, log redaction, limits, version choice, sorting, uploads, API documentation             | Nothing                                                               |
+| `./scripts/stack.sh test`   | Connect and its Immich adapter against real servers                                                | `up` and `seed`                                                       |
+| `./scripts/stack.sh e2e`    | Several people using the app in a browser, including OIDC login and automated accessibility checks | `up`, `seed` and `pnpm exec playwright install --only-shell chromium` |
+| `./scripts/stack.sh mutate` | Whether the tests notice missing protections. Takes over a minute                                  | `up` and `seed`                                                       |
 
-`stack.sh test` and `e2e` test the **running container**. After changing code, run `./scripts/stack.sh up` first.
+`stack.sh test` and `e2e` test the **running container**. After changing code, run `./scripts/stack.sh up` first. `test` and `e2e` accept file names to run less.
 
 ## Integration tests
 
 - `immich-contract.test.ts` checks what Connect expects from Immich. Run it first against a new Immich version.
-- `chat.test.ts` covers login, messages and everything an outsider might try.
+- `access.test.ts` tries every route without a login, and every route with an ID as an outsider. It takes the list from the API description, so a new route without a case fails.
+- `chat.test.ts` covers login, messages and invalid input.
+- `groups.test.ts` covers joining, leaving, removal and what each person may still see.
+- `save.test.ts` covers copying originals, duplicates, the trash, full storage and refusals.
+- `resilience.test.ts` starts a second Connect behind a proxy that breaks Immich on demand: outages, broken downloads, malformed answers. It also checks settings and that logs hold no secrets.
+- `migrations.test.ts` upgrades a database that holds data from the first version.
 - `library.test.ts` covers finding photos by album, person and date, and the "Send with Connect" album.
 - `photos.test.ts` covers sharing, unsending, locked photos, and that no key reaches a browser.
 - `revocation.test.ts` covers ended sessions and deleted users. It takes about 35 seconds because it waits for the real recheck interval.
 
-Tests create their own accounts and delete them afterwards. A new endpoint needs a test in which an outsider is refused.
+Tests create their own accounts and delete them afterwards.
+
+## Testing the tests
+
+A test that cannot fail proves nothing. `stack.sh mutate` copies the code, removes one protection at a time (such as the membership check), and fails unless the tests notice. When you add a protection, add it to `scripts/mutate.ts`.
 
 ## Not covered
 
 - Authentik itself. Dex stands in for it.
 - Video decoding, because headless Chromium lacks the codec. The test checks that byte ranges are served.
 - CI runs only the first two rows. The others need Docker inside the runner.
+- Browsers other than Chromium.
+- What a screen reader user experiences; the automated checks find only some problems.
 - Load, and several Connect processes at once.

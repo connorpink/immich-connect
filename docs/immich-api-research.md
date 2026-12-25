@@ -28,12 +28,15 @@ Based on the source of Immich 4.0.1, compared with 3.4.3. "Tested" means a test 
 - `filter` in `POST /search/metadata` accepts album, person and date conditions. _Tested._
 - Reading one share link lists its photos with their visibility, so one request finds locked ones. _Tested._
 - A photo can be taken out of a link without replacing the link. _Tested._
+- Search cannot sort by when a photo joined an album. `POST /sync/stream` with `AlbumToAssetsV1` lists every album entry with a version 7 UUID, which contains that time. _Tested._
+- A photo of someone else can join an album only through a shared album or partner sharing. Saving therefore needs a copy.
+- `POST /assets` answers `duplicate` with the existing ID when the user already has the file, also when it is in their trash. A full quota gives status 400. _Tested._
 - No way was found to add an action to Immich's menus. Its "Share" action hands over copies of the files, and "Share link" creates a public link. Adding to an album hands over references privately.
 
 ## Share links
 
 - The key can be sent in the `x-immich-share-key` header, which keeps it out of URLs and access logs. _Tested._
-- With metadata off, originals and photo details are refused. _Tested._
+- With metadata off, originals and photo details are refused. Immich allows downloads only together with metadata. _Tested._
 - Deleting a link takes effect at once. A trashed photo stops opening. _Tested._
 
 Gaps that Connect works around:
