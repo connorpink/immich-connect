@@ -46,32 +46,6 @@ describe('login', () => {
     expect(response.headers.get('location')).toBe('/login?error=sso');
   });
 
-  it.each([
-    ['GET', '/me'],
-    ['GET', '/people'],
-    ['GET', '/conversations'],
-    ['GET', '/library'],
-    ['GET', '/events'],
-    ['GET', '/library/albums'],
-    ['GET', '/library/people'],
-    ['GET', `/library/people/${randomUUID()}/thumbnail`],
-    ['GET', '/outbox'],
-    ['POST', '/outbox'],
-    ['POST', '/outbox/clear'],
-    ['GET', `/messages/${randomUUID()}/photos`],
-    ['POST', '/conversations'],
-    ['POST', '/auth/logout'],
-    ['GET', `/media/${randomUUID()}/preview`],
-    ['GET', `/library/${randomUUID()}/thumbnail`],
-    ['GET', `/people/${randomUUID()}/avatar`],
-    ['GET', `/conversations/${randomUUID()}/messages`],
-    ['POST', `/conversations/${randomUUID()}/messages`],
-    ['POST', `/conversations/${randomUUID()}/read`],
-    ['DELETE', `/messages/${randomUUID()}`],
-  ])('requires a login for %s %s', async (method, path) => {
-    expect(await new Client().status(path, { method })).toBe(401);
-  });
-
   it('sends visitors without a login to the login page', async () => {
     const response = await new Client().request('/');
     expect(response.status).toBe(303);

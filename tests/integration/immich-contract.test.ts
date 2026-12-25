@@ -95,6 +95,20 @@ describe('photos', () => {
   });
 });
 
+it('tells when photos were added to an album', async () => {
+  const [first, second] = [await upload(), await upload()];
+  const albumId = await gateway.createAlbum(alice.token, `Order ${crypto.randomUUID()}`, '');
+  const start = Date.now();
+  await gateway.addToAlbum(alice.token, albumId, [second]);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  await gateway.addToAlbum(alice.token, albumId, [first]);
+  const added = await gateway.readAlbumAdditions(alice.token, albumId);
+  expect([...added.keys()].sort()).toEqual([first, second].sort());
+  expect(added.get(first)!).toBeGreaterThan(added.get(second)!);
+  expect(Math.abs(added.get(second)! - start)).toBeLessThan(10_000);
+  await sdk.deleteAlbum({ id: albumId }, raw(alice.token));
+});
+
 describe('share links', () => {
   it('opens only the shared photo, without details or the original', async () => {
     const shared = await upload();
@@ -120,6 +134,28 @@ describe('share links', () => {
       reason: 'unauthorized',
     });
     await gateway.deleteShare(alice.token, share.id); // already gone: not an error
+  });
+
+  it('hands over the untouched original only when the link allows it', async () => {
+    const photo = await upload();
+    const closed = await gateway.createShare(alice.token, [photo]);
+    await expect(gateway.openOriginal(closed.key, photo)).rejects.toThrow();
+    const open = await gateway.createShare(alice.token, [photo], { originals: true });
+    const file = await gateway.openOriginal(open.key, photo);
+    expect(file.fileName).toBe('throwaway.jpg');
+    const bytes = Buffer.from(await file.response.arrayBuffer());
+    const { checksum } = await sdk.getAssetInfo({ id: photo }, raw(alice.token));
+    expect(createHash('sha1').update(bytes).digest('base64')).toBe(checksum);
+
+    // Uploading it for Bob makes one copy, however often it is done.
+    const copies = [
+      await gateway.upload(bob.token, await gateway.openOriginal(open.key, photo)),
+      await gateway.upload(bob.token, await gateway.openOriginal(open.key, photo)),
+    ];
+    expect(copies.map((copy) => copy.duplicate)).toEqual([false, true]);
+    expect(copies[1]!.id).toBe(copies[0]!.id);
+    await deleteAssets(bob, [copies[0]!.id]);
+    for (const share of [closed, open]) await gateway.deleteShare(alice.token, share.id);
   });
 
   it('streams video in ranges', async () => {

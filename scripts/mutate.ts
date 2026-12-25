@@ -1,0 +1,207 @@
+/**
+ * Tests the tests. Removes one protection at a time from a temporary copy of Connect, runs the
+ * tests that should notice, and fails if they still pass. Run through scripts/stack.sh mutate.
+ */
+import { execFile } from 'node:child_process';
+import { rmSync } from 'node:fs';
+import { cp, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createDatabase, startConnect } from '../tests/integration/instance.ts';
+
+interface Mutation {
+  name: string;
+  file: string;
+  find: string;
+  replace: string;
+  tests: string;
+}
+
+const S = 'src/lib/server';
+const mutations: Mutation[] = [
+  {
+    name: 'anyone counts as a member of a chat',
+    file: `${S}/membership.ts`,
+    find: `.where('user_id', '=', viewer.userId)`,
+    replace: '',
+    tests: 'access',
+  },
+  {
+    name: 'anyone may open a photo',
+    file: `${S}/media.ts`,
+    find: `.on('member.user_id', '=', viewer.userId)`,
+    replace: '',
+    tests: 'access',
+  },
+  {
+    name: 'new members see old photos',
+    file: `${S}/media.ts`,
+    find: `.onRef('member.joined_seq', '<', 'messages.seq')`,
+    replace: '',
+    tests: 'groups',
+  },
+  {
+    name: 'new members see old messages',
+    file: `${S}/messages.ts`,
+    find: `.where('seq', '>', joined_seq)`,
+    replace: '',
+    tests: 'groups',
+  },
+  {
+    name: 'any member may remove others',
+    file: `${S}/groups.ts`,
+    find: `if (!leaving && group.owner_id !== viewer.userId)`,
+    replace: 'if (false)',
+    tests: 'groups',
+  },
+  {
+    name: 'group changes and sending are not serialized',
+    file: `${S}/membership.ts`,
+    find: `.forUpdate()`,
+    replace: '',
+    tests: 'groups',
+  },
+  {
+    name: 'saving ignores the choice of the sender',
+    file: `${S}/media.ts`,
+    find: `!photo.allow_save ||`,
+    replace: '',
+    tests: 'save',
+  },
+  {
+    name: 'photos of others can be shared',
+    file: `${S}/media.ts`,
+    find: `if (!asset || asset.ownerId !== sender.immichUserId || !asset.shareable)`,
+    replace: 'if (!asset)',
+    tests: 'photos',
+  },
+  {
+    name: 'anyone may unsend any message',
+    file: `${S}/messages.ts`,
+    find: `.where('sender_id', '=', viewer.userId)
+    .where('deleted_at', 'is', null)`,
+    replace: `.where('deleted_at', 'is', null)`,
+    tests: 'access',
+  },
+  {
+    name: 'unsending leaves the photo available',
+    file: `${S}/messages.ts`,
+    find: `await revokeMessageMedia(db, messageId);`,
+    replace: '',
+    tests: 'photos',
+  },
+  {
+    name: 'requests from other sites are accepted',
+    file: 'src/hooks.server.ts',
+    find: `if (origin) return origin !== getConfig().ORIGIN;`,
+    replace: 'if (origin) return false;',
+    tests: 'chat',
+  },
+  {
+    name: 'locked photos stay visible',
+    file: `${S}/media.ts`,
+    find: `if (locked.length === 0) return [];`,
+    replace: 'return [];',
+    tests: 'photos',
+  },
+  {
+    name: 'photos of deleted users stay visible',
+    file: `${S}/media.ts`,
+    find: `const active = await`,
+    replace: 'const active = true || await',
+    tests: 'revocation',
+  },
+  {
+    name: 'sessions ended in Immich keep working',
+    file: `${S}/identity.ts`,
+    find: `error instanceof ImmichError && error.reason === 'unauthorized'`,
+    replace: 'false',
+    tests: 'revocation',
+  },
+];
+
+const run = (command: string, args: string[], cwd: string, env = process.env) =>
+  new Promise<{ ok: boolean; output: string }>((resolve) =>
+    execFile(command, args, { cwd, env, maxBuffer: 1 << 26 }, (error, stdout, stderr) =>
+      resolve({ ok: !error, output: stdout + stderr }),
+    ),
+  );
+
+/** Returns what is wrong, or null when the tests noticed the missing protection. */
+async function check(mutation: Mutation | null, tests: string): Promise<string | null> {
+  const root = process.cwd();
+  const copy = await mkdtemp(join(tmpdir(), 'connect-mutation-'));
+  copies.add(copy);
+  const database = await createDatabase();
+  let connect: Awaited<ReturnType<typeof startConnect>> | undefined;
+  try {
+    for (const path of ['src', 'static', 'package.json', 'tsconfig.json', 'vite.config.ts'])
+      await cp(join(root, path), join(copy, path), { recursive: true });
+    await symlink(join(root, 'node_modules'), join(copy, 'node_modules'));
+    if (mutation) {
+      const file = join(copy, mutation.file);
+      const source = await readFile(file, 'utf8');
+      if (source.split(mutation.find).length !== 2)
+        return 'the code to remove was not found exactly once: update scripts/mutate.ts';
+      await writeFile(
+        file,
+        source.replace(mutation.find, () => mutation.replace),
+      );
+    }
+    const build = await run('node_modules/.bin/vite', ['build'], copy);
+    if (!build.ok) return `does not build: ${build.output.slice(-500)}`;
+    connect = await startConnect({
+      immichUrl: process.env.IMMICH_URL!,
+      databaseUrl: database.url,
+      cwd: copy,
+    });
+    const files = tests.split(' ').map((name) => `tests/integration/${name}.test.ts`);
+    const result = await run(
+      'node_modules/.bin/vitest',
+      ['run', '--project', 'integration', '--bail', '1', ...files],
+      root,
+      { ...process.env, ORIGIN: connect.origin, DATABASE_URL: database.url },
+    );
+    if (!/Tests +.*\d+ (passed|failed)/.test(result.output))
+      return `the tests did not run: ${result.output.slice(-500)}`;
+    if (mutation) return result.ok ? 'NOT NOTICED by the tests' : null;
+    return result.ok ? null : `fails without any change: ${result.output.slice(-1500)}`;
+  } finally {
+    await connect?.stop();
+    await database.drop();
+    await rm(copy, { recursive: true });
+    copies.delete(copy);
+  }
+}
+
+// Also ends the Connect processes, through the exit handler in instance.ts.
+for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => process.exit(1));
+const copies = new Set<string>();
+process.on('exit', () => {
+  for (const copy of copies) rmSync(copy, { recursive: true, force: true });
+});
+
+// These wait for real recheck intervals, so they start first.
+const SLOW = ['photos', 'revocation'];
+const isSlow = (tests: string) => SLOW.some((name) => tests.includes(name));
+
+// First the unchanged app, because a test that always fails would seem to notice everything.
+const all = [...new Set(mutations.map((mutation) => mutation.tests))].join(' ');
+const jobs: [string, () => Promise<string | null>][] = [
+  ['nothing removed: tests pass', () => check(null, all)],
+  ...mutations
+    .toSorted((a, b) => Number(isSlow(b.tests)) - Number(isSlow(a.tests)))
+    .map(
+      (mutation) => [mutation.name, () => check(mutation, mutation.tests)] as (typeof jobs)[number],
+    ),
+];
+let failed = false;
+const worker = async () => {
+  for (let job = jobs.shift(); job; job = jobs.shift()) {
+    const problem = await job[1]();
+    console.log(`${problem ? '✘' : '✓'} ${job[0]}${problem ? `: ${problem}` : ''}`);
+    failed ||= problem !== null;
+  }
+};
+await Promise.all(Array.from({ length: 5 }, worker));
+process.exit(failed ? 1 : 0);

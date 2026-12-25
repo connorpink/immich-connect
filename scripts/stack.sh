@@ -38,8 +38,9 @@ case "${1:-}" in
   backend) make_env; compose up -d --wait immich dex connect-db ;;
   seed) shift; host_env; pnpm exec tsx scripts/seed.ts "$@" ;;
   dev) host_env; compose stop connect; pnpm dev ;;
-  test) host_env; pnpm test:integration ;;
-  e2e) host_env; pnpm test:e2e ;;
+  test) shift; host_env; pnpm build >/dev/null; pnpm test:integration "$@" ;;
+  e2e) shift; host_env; pnpm test:e2e "$@" ;;
+  mutate) host_env; pnpm exec tsx scripts/mutate.ts ;;
   status) compose ps ;;
   logs) shift; compose logs --tail 100 "$@" ;;
   down) compose down ;;
@@ -48,5 +49,5 @@ case "${1:-}" in
     compose down --volumes
     "$0" up && "$0" seed
     ;;
-  *) echo "Usage: $0 {up|backend|seed|dev|test|e2e|status|logs|down|reset}" >&2; exit 2 ;;
+  *) echo "Usage: $0 {up|backend|seed|dev|test|e2e|mutate|status|logs|down|reset}" >&2; exit 2 ;;
 esac

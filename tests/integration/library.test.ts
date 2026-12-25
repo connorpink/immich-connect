@@ -34,7 +34,7 @@ it('finds photos by album, person and date', async () => {
   );
 
   const { albums } = await ann.client.json('/library/albums');
-  expect(albums).toMatchObject([{ name: 'Trip', count: 2 }]);
+  expect(albums).toMatchObject([{ name: 'Trip', count: 2, own: true, shared: false }]);
   expect(ids(await ann.client.json(`/library?albumId=${album.id}`)).sort()).toEqual(
     ann.photos.slice(0, 2).sort(),
   );
@@ -80,6 +80,38 @@ it('collects photos in Immich and sends them', async () => {
 
   await sdk.deleteAlbum({ id: albumId }, raw(ann.immich.token));
   expect(await ann.client.json('/outbox')).toMatchObject({ ready: false });
+});
+
+it('shows what was added last first, whatever the photo date', async () => {
+  const as = raw(ann.immich.token);
+  const { albumId } = await ann.client.post('/outbox');
+  // Oldest photo last in time, so photo dates alone would give the opposite order.
+  const [a, b, c] = ann.photos as [string, string, string];
+  for (const [id, year] of [
+    [a, 2001],
+    [b, 2020],
+    [c, 2010],
+  ] as const)
+    await sdk.updateAssets(
+      { assetBulkUpdateDto: { ids: [id], dateTimeOriginal: `${year}-01-01T12:00:00.000Z` } },
+      as,
+    );
+  const add = (ids: string[]) => sdk.addAssetsToAlbum({ id: albumId, bulkIdsDto: { ids } }, as);
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 1200));
+  await add([b]);
+  await pause();
+  await add([c]);
+  await pause();
+  await add([a]);
+  expect(ids(await ann.client.json('/outbox'))).toEqual([a, c, b]);
+
+  // Taking one out and adding it again counts as new, although Connect saw it before.
+  await sdk.removeAssetFromAlbum({ id: albumId, bulkIdsDto: { ids: [b] } }, as);
+  expect(ids(await ann.client.json('/outbox'))).toEqual([a, c]);
+  await pause();
+  await add([b]);
+  expect(ids(await ann.client.json('/outbox'))).toEqual([b, a, c]);
+  await sdk.deleteAlbum({ id: albumId }, as);
 });
 
 it("leaves out other people's photos in a shared album", async () => {

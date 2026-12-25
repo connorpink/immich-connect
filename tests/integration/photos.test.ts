@@ -13,7 +13,10 @@ const linksOf = (person: TestPerson) => sdk.getAllSharedLinks({}, raw(person.imm
 
 beforeAll(async () => {
   await db.connect();
-  [ann, ben] = await Promise.all([createPerson('Ann', { photos: 6 }), createPerson('Ben')]);
+  [ann, ben] = await Promise.all([
+    createPerson('Ann', { photos: 6 }),
+    createPerson('Ben', { photos: 1 }),
+  ]);
   chat = (await ann.client.post('/conversations', { immichUserId: ben.immichId })).id;
 });
 afterAll(async () => {
@@ -56,6 +59,34 @@ it('shares several photos through one link, whose key stays on the server', asyn
   ]);
   expect(rows[0].secret.includes(Buffer.from(link.key))).toBe(false);
   expect(rows[0].secret.length).toBeGreaterThan(link.key.length);
+});
+
+it('refuses photos the sender can see but does not own, or has locked', async () => {
+  // Partner sharing lets Ben open Ann's photos, and Immich would even let Ben share them on.
+  await sdk.createPartner(
+    { partnerCreateDto: { sharedWithId: ben.immichId } },
+    raw(ann.immich.token),
+  );
+  const seen = await sdk.getAssetInfo({ id: ann.photos[0]! }, raw(ben.immich.token));
+  expect(seen.ownerId).toBe(ann.immichId);
+  const links = (await linksOf(ben)).length;
+  const attempt = (person: TestPerson, id: string) =>
+    person.client.code('POST', `/conversations/${chat}/messages`, {
+      clientId: crypto.randomUUID(),
+      body: '',
+      assetIds: [id],
+    });
+  expect(await attempt(ben, ann.photos[0]!)).toBe(400);
+  expect(await linksOf(ben)).toHaveLength(links);
+  await sdk.removePartner({ id: ben.immichId }, raw(ann.immich.token));
+
+  const [locked] = ben.photos as [string];
+  await sdk.updateAssets(
+    { assetBulkUpdateDto: { ids: [locked], visibility: sdk.AssetVisibility.Locked } },
+    raw(ben.immich.token),
+  );
+  expect(await attempt(ben, locked)).toBe(400);
+  expect(await linksOf(ben)).toHaveLength(links);
 });
 
 it('unsend removes the photo and its link', async () => {

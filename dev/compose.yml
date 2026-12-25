@@ -77,6 +77,8 @@ services:
   connect-db:
     <<: *logging
     image: docker.io/library/postgres:19-alpine
+    # The tests create many small databases at once; a small cache keeps that within the limit.
+    command: postgres -c shared_buffers=32MB
     environment:
       POSTGRES_USER: connect
       POSTGRES_PASSWORD: ${CONNECT_DB_PASSWORD}
