@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>No connection · Immich Connect</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: system-ui, sans-serif;
+        line-height: 1.45;
+      }
+      body {
+        min-height: 100dvh;
+        margin: 0;
+        padding: 24px;
+        box-sizing: border-box;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 14px;
+        text-align: center;
+        color: light-dark(#171a21, #e8eaf0);
+        background: light-dark(#ffffff, #0f1115);
+      }
+      h1,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: 1.3rem;
+      }
+      a {
+        display: grid;
+        place-items: center;
+        min-height: 44px;
+        padding: 0 18px;
+        border-radius: 10px;
+        font-weight: 600;
+        text-decoration: none;
+        color: #fff;
+        background: light-dark(#4250af, #3a47a0);
+      }
+    </style>
+  </head>
+  <body>
+    <img src="/icon.svg" alt="" width="56" height="56" />
+    <h1>No connection</h1>
+    <p>Connect cannot be reached. Check your internet connection.</p>
+    <!-- An empty address means the page that was asked for. -->
+    <a href="">Try again</a>
+  </body>
+</html>
