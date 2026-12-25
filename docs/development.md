@@ -31,13 +31,14 @@ Machine learning is off to save memory. The seed adds people and faces by hand i
 ## Releasing
 
 1. Run every suite in [testing](testing.md).
-2. Update `version` in `package.json` and commit.
-3. Tag it `v<version>` and push the tag. GitHub Actions checks the code, then publishes `ghcr.io/connorpink/immich-connect:<version>` and `latest` for amd64 and arm64. Pushes to `main` publish `:main`.
+2. Update `version` in `package.json` and commit. If the tested Immich version changed, update the README.
+3. Tag it `v<version>` and push the tag. GitHub Actions checks the code, then publishes `ghcr.io/connorpink/immich-connect:<version>` and `latest` for amd64 and arm64, and creates a GitHub release. Pushes to `main` publish `:main`.
 
 ## Conventions
 
 - Only `src/lib/server/immich/` may know Immich's API. A new request must be added to `allowed.ts`, which must never allow deleting or editing photos.
 - Every API route uses `authenticated(...)`, validates input with a contract, and is listed in `openapi.ts`.
 - Conversation queries go through `requireMember` or join on the viewer's membership, and respect `joined_seq`.
+- Every exported function, type, route and component starts with a short comment: what it is for, and what to watch out for. Do not repeat what the code already says.
 - Never edit a released migration; add a new one.
 - Never log message text, tokens or addresses.

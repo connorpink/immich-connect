@@ -1,8 +1,25 @@
 # Immich Connect
 
+[![Release](https://img.shields.io/github/v/release/connorpink/immich-connect)](https://github.com/connorpink/immich-connect/releases)
+[![Immich](https://img.shields.io/badge/Immich-4.0.1-4250af)](#supported-immich-versions)
+[![CI](https://img.shields.io/github/actions/workflow/status/connorpink/immich-connect/ci.yml?branch=main&label=CI)](https://github.com/connorpink/immich-connect/actions/workflows/ci.yml)
+[![Image pulls](https://ghcr-badge.elias.eu.org/shield/connorpink/immich-connect/immich-connect)](https://github.com/connorpink/immich-connect/pkgs/container/immich-connect)
+[![License](https://img.shields.io/github/license/connorpink/immich-connect)](LICENSE)
+
 A self-hosted companion app for [Immich](https://immich.app). People on the same Immich server can chat and share photos and videos from their libraries. Connect runs next to an unmodified Immich and keeps no copies of media itself.
 
-**Status:** early. Tested with Immich 4.0.1 only.
+**Status:** early.
+
+## Supported Immich versions
+
+| Immich      | Works                                                     |
+| ----------- | --------------------------------------------------------- |
+| 4.0.1       | Yes. Every release is tested against it                   |
+| Other 4.x   | Expected to, but not tested                               |
+| 3 and older | No. Connect refuses to work with it                       |
+| 5 and newer | Not until a Connect release adds it. Update Connect first |
+
+Connect checks the version while running. With an unsupported one, login and photos stop working and `/healthz/ready` reports `"immich":false`. Nothing is sent to Immich that it might misunderstand.
 
 ## What works
 
@@ -40,7 +57,7 @@ ssh -L 13100:127.0.0.1:13100 -L 15556:127.0.0.1:15556 -L 12283:127.0.0.1:12283 u
 
 You need Docker with Compose and the address of an Immich 4 server. Connect changes nothing in Immich's setup and does not touch its database or files.
 
-1. Copy [`deploy/compose.yml`](deploy/compose.yml), and [`deploy/.env.example`](deploy/.env.example) as `.env` next to it.
+1. Save the [Compose file](#compose-file) below as `compose.yml`, and [`deploy/.env.example`](deploy/.env.example) as `.env` next to it.
 2. Fill in `.env`. Store a copy of `CONNECT_ENCRYPTION_KEY` somewhere safe.
 3. Run `docker compose up -d --wait`.
 4. Check that `<ORIGIN>/healthz/ready` answers `{"database":true,"immich":true}`.
@@ -49,9 +66,69 @@ By default it listens on the server itself only, at port 13200. To make it reach
 
 **Can it harm my photos?** Connect refuses to send Immich any request that deletes, trashes, edits or replaces a photo, or deletes an album. A [test](tests/integration/data-safety.test.ts) uses every feature and checks that the libraries are unchanged. See [security](docs/security.md). Keep backups anyway.
 
+### Compose file
+
+The same file as [`deploy/compose.yml`](deploy/compose.yml). Its values come from `.env`.
+
+```yaml
+# Runs Connect beside an existing Immich. It needs only Immich's address: no access to Immich's
+# database, files or Docker networks. Copy .env.example to .env and fill it in first.
+name: immich-connect
+
+services:
+  connect:
+    image: ghcr.io/connorpink/immich-connect:${CONNECT_VERSION:-latest}
+    environment:
+      ORIGIN: ${ORIGIN:?}
+      IMMICH_URL: ${IMMICH_URL:?}
+      DATABASE_URL: postgres://connect:${CONNECT_DB_PASSWORD:?}@db:5432/connect
+      CONNECT_ENCRYPTION_KEY: ${CONNECT_ENCRYPTION_KEY:?}
+      PASSWORD_LOGIN: ${PASSWORD_LOGIN:-true}
+      ADDRESS_HEADER: ${ADDRESS_HEADER:-}
+    ports: ['${LISTEN:-127.0.0.1:13200}:3000']
+    networks: [default, database]
+    depends_on:
+      db: { condition: service_healthy }
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    logging: { driver: json-file, options: { max-size: 10m, max-file: '3' } }
+
+  db:
+    image: docker.io/library/postgres:19-alpine
+    environment:
+      POSTGRES_USER: connect
+      POSTGRES_PASSWORD: ${CONNECT_DB_PASSWORD:?}
+      POSTGRES_DB: connect
+    volumes: [database:/var/lib/postgresql]
+    networks: [database]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U connect -d connect]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+    mem_limit: 512m
+    logging: { driver: json-file, options: { max-size: 10m, max-file: '3' } }
+
+networks:
+  default:
+  # No internet access, and nothing else is on it.
+  database: { internal: true }
+
+volumes:
+  database:
+```
+
 ## Choosing photos in the Immich app
 
-Turn this on once under **Add photos → From Immich**. Connect then adds a private album called "Send with Connect" to your Immich. Select photos in Immich, add them to that album, and they wait in Connect, latest added first, until you send them. Sending empties the album; the photos stay in your library. Delete the album to turn this off.
+Turn this on once under **Add photos → From Immich**. Connect then adds a private album called "Send with Connect" to your Immich. Select photos in Immich, add them to that album, and they wait in Connect, latest added first, until you send them. Sending takes them out of the album; nothing is deleted.
+
+This also works for photos of a partner: add one of theirs to the album, then open your chat with them. It is offered only there.
+
+Delete the album to turn this off.
 
 ## Settings
 
