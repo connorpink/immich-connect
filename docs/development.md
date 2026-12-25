@@ -1,0 +1,37 @@
+# Development
+
+## The stack
+
+`./scripts/stack.sh <command>` manages one Compose project, `immich-connect-dev`. It has its own networks, volumes and generated passwords (`dev/.env`), and cannot act on other projects.
+
+| Command                    | Effect                                                             |
+| -------------------------- | ------------------------------------------------------------------ |
+| `up`                       | Build and start everything                                         |
+| `seed`                     | Add test accounts and generated photos. Safe to repeat             |
+| `seed --large`             | Also give Alice 3000 photos over eight years. Takes about a minute |
+| `backend` then `dev`       | Run Connect from source with live reload                           |
+| `test`, `e2e`              | See [testing](testing.md)                                          |
+| `status`, `logs [service]` | Look inside                                                        |
+| `down`                     | Stop, keeping data                                                 |
+| `reset`                    | **Delete all stack data**, then start and seed again               |
+
+| Address                          | Service            |
+| -------------------------------- | ------------------ |
+| <http://localhost:13100>         | Connect            |
+| <http://localhost:12283>         | Test Immich        |
+| <http://dex.localhost:15556/dex> | Test OIDC provider |
+| `127.0.0.1:13432`                | Connect's database |
+
+All ports are bound to the local machine. This matters because ports published by Docker bypass `ufw`.
+
+Accounts: `alice`, `bob`, `carol` and `admin`, all `@example.test`, password `connect-dev`. The admin has no SSO login. Some systems, and possibly Safari, do not resolve `dex.localhost`; add it to `/etc/hosts` as `127.0.0.1` or use the password login.
+
+Machine learning is off to save memory. The seed adds people and faces by hand instead.
+
+## Conventions
+
+- Only `src/lib/server/immich/` may know Immich's API.
+- Every API route uses `authenticated(...)`, validates input with a contract, and is listed in `openapi.ts`.
+- Conversation queries go through `requireMember` or join on the viewer's membership.
+- Never edit a released migration; add a new one.
+- Never log message text, tokens or addresses.

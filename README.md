@@ -1,0 +1,62 @@
+# Immich Connect
+
+A self-hosted companion app for [Immich](https://immich.app). People on the same Immich server can chat and share photos and videos from their libraries. Connect runs next to an unmodified Immich and stores no copies of media.
+
+**Status:** early proof of concept, tested with Immich 4.0.1 only. Not yet ready for production.
+
+## What works
+
+- Sign in through Immich's own OIDC provider (such as Authentik), or with an Immich email and password
+- Find the people Immich lets you see, and chat one to one with live updates, unread counts and read receipts
+- Find your photos by date, person or album, or choose them in the Immich app
+- Share up to 500 of your own photos or videos per message, and unsend them
+
+Not there yet: groups, friend requests, replies, reactions, galleries, push notifications and mobile apps.
+
+Connect is **not** end-to-end encrypted. Whoever runs the server can read messages.
+
+## Try it
+
+You need Docker with Compose, Node 22.17 or newer, and pnpm.
+
+```sh
+pnpm install
+./scripts/stack.sh up     # starts Connect and a separate, disposable Immich
+./scripts/stack.sh seed   # adds test accounts with generated photos
+./scripts/stack.sh seed --large   # optional: gives Alice 3000 more
+```
+
+Open <http://localhost:13100> and log in as `alice@example.test`, `bob@example.test` or `carol@example.test`, password `connect-dev`. Use a private window for the second person.
+
+Everything listens on the local machine only. To test from another computer, forward the ports:
+
+```sh
+ssh -L 13100:127.0.0.1:13100 -L 15556:127.0.0.1:15556 -L 12283:127.0.0.1:12283 user@server
+```
+
+## Choosing photos in the Immich app
+
+Turn this on once under **Add photos → From Immich**. Connect then adds a private album called "Send with Connect" to your Immich. Select photos in Immich, add them to that album, and they wait in Connect until you send them. Sending empties the album; the photos stay in your library. Delete the album to turn this off.
+
+## Settings
+
+| Variable                      | Meaning                                                                                                   |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `ORIGIN`                      | Public address of Connect, such as `https://connect.example.com`                                          |
+| `IMMICH_URL`                  | Address at which Connect reaches Immich                                                                   |
+| `DATABASE_URL`                | PostgreSQL database for Connect. Never use Immich's own                                                   |
+| `CONNECT_ENCRYPTION_KEY`      | 32 random bytes: `openssl rand -base64 32`. Changing it logs everyone out and breaks shared photos        |
+| `PASSWORD_LOGIN`              | `false` allows OIDC only. Default `true`                                                                  |
+| `LOGIN_ATTEMPTS_PER_MINUTE`   | Per client address. Default 10                                                                            |
+| `LOG_LEVEL`                   | `debug`, `info`, `warn` or `error`. Default `info`                                                        |
+| `ADDRESS_HEADER`, `XFF_DEPTH` | Behind a reverse proxy: where to find the client's address. Without it all visitors share one login limit |
+
+For OIDC, add `<ORIGIN>/auth/oidc/callback` to the redirect addresses of Immich's provider.
+
+## Documentation
+
+[Architecture](docs/architecture.md) · [Plan](docs/implementation-plan.md) · [Immich API research](docs/immich-api-research.md) · [Database](docs/database-design.md) · [Security](docs/security.md) · [Testing](docs/testing.md) · [Development](docs/development.md) · [Decisions](docs/adr/)
+
+## License
+
+[AGPL-3.0](LICENSE), like Immich and its SDK. Not affiliated with the Immich project.

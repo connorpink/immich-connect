@@ -1,0 +1,39 @@
+# Implementation plan
+
+## Milestones
+
+|     | Milestone                           | Accepted when                                                                                                           | State            |
+| --- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| 1   | Documentation                       | Research, design and decisions are written down                                                                         | Done             |
+| 2   | Development stack and API tests     | Reset and seed are repeatable; tests confirm link creation, viewing, deletion and the known gaps                        | Done             |
+| 3   | Identity                            | OIDC and password login work; a session revoked in Immich loses access within 60 seconds                                | Done             |
+| 4   | Text messaging                      | Messages persist; non-members are refused                                                                               | Done             |
+| 5   | Photo sharing                       | A recipient sees the photo without partner sharing; outsiders are refused; no key reaches a browser; no media is stored | Done             |
+| 6   | Large libraries                     | Photos can be found by date, person and album; 500 can be sent at once; photos can be chosen in the Immich app          | Done             |
+| 7   | First deployment                    | Runs beside a real Immich over HTTPS with Authentik                                                                     | Needs a decision |
+| 8   | Friend requests, replies, reactions |                                                                                                                         | Later            |
+| 9   | Groups, galleries, push, mobile     |                                                                                                                         | Later            |
+
+## Before the first deployment
+
+- Add Connect's callback address to Immich's provider in Authentik.
+- HTTPS reverse proxy, with `ADDRESS_HEADER` set and response buffering off for `/api/v1/events`.
+- A backup of Connect's database, and of the encryption key separately.
+- Remove an orphaned share link if Connect crashes between creating it and saving the message.
+
+## Dependencies
+
+Immich 4.x, PostgreSQL, Node 22.17 or newer. Main libraries: SvelteKit, Kysely, Zod and `@immich/sdk`.
+
+## Risks
+
+- **Immich changes its API.** Limited to one folder, but a removed feature (such as share links) would need a redesign.
+- **Connect decides who sees a photo.** A bug in its membership check would expose shared photos, so every endpoint has an outsider test.
+- **Session tokens are powerful.** Immich has no narrower credential that also ends on logout. See [security](security.md).
+
+## Open questions
+
+- Is smart search worth adding to the picker? It needs Immich's machine learning.
+- Should people without an Immich account be able to log in as guests, for example through Jellyfin?
+- How long should messages be kept, and should people be able to export them?
+- Should someone be able to block another person before friend requests exist?
