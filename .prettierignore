@@ -1,0 +1,7 @@
+pnpm-lock.yaml
+LICENSE
+build/
+.svelte-kit/
+dev/sample-media/
+test-results/
+playwright-report/

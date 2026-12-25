@@ -1,0 +1,15 @@
+# Fast checks only. The integration and browser tests need the Compose stack; see docs/testing.md.
+on: [push, pull_request]
+jobs:
+  check:
+    runs-on: docker
+    container:
+      image: node:22-bookworm
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --global pnpm@10.8.1
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm lint
+      - run: pnpm test:unit
+      - run: pnpm build
