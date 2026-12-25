@@ -1,4 +1,4 @@
-# Immich Connect
+# <img src="static/icon.svg" alt="" width="36" height="36"> Immich Connect
 
 [![Release](https://img.shields.io/github/v/release/connorpink/immich-connect)](https://github.com/connorpink/immich-connect/releases)
 [![Immich](https://img.shields.io/badge/Immich-4.0.1-4250af)](#supported-immich-versions)
@@ -28,9 +28,10 @@ Connect checks the version while running. With an unsupported one, login and pho
 - Find your photos by date, person or album, or choose them in the Immich app
 - Talk about photos a partner shares with you, or from a shared album, by sending them back to their owner without making a copy
 - Share up to 500 of your own photos or videos per message, and unsend them
+- Install it on a phone like an app
 - Save photos others shared to your own Immich library or album, if the sender allows it
 
-Not there yet: friend requests, replies, reactions, galleries, push notifications and mobile apps.
+Not there yet: friend requests, replies, reactions, galleries and push notifications.
 
 Connect is **not** end-to-end encrypted. Whoever runs the server can read messages.
 
@@ -121,6 +122,19 @@ networks:
 volumes:
   database:
 ```
+
+### Behind Cloudflare
+
+Set `ADDRESS_HEADER=CF-Connecting-IP`, and keep Connect's own port unreachable for strangers, since anyone who reaches it directly can fake that header.
+
+## On a phone
+
+Open Connect in the browser and add it to the home screen:
+
+- **iPhone:** in Safari, tap Share, then "Add to Home Screen".
+- **Android:** in Chrome, tap Install in the chat list, or "Add to Home screen" in the menu.
+
+This needs HTTPS. Without a connection, the app opens but shows no chats: messages and photos are never stored on the device.
 
 ## Choosing photos in the Immich app
 

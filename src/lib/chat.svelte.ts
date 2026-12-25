@@ -4,6 +4,11 @@ import { LiveEvent, type Conversation, type Me, type Outbox } from './contracts.
 
 type Listener = (event: LiveEvent) => void;
 
+/** How long to wait after the server refused the live connection. */
+const RETRY_MS = 5000;
+/** After this long in the background, the connection may be dead without the browser knowing. */
+const STALE_MS = 15_000;
+
 /** The conversation list and the live connection, shared by all signed-in pages. */
 export class Chat {
   conversations = $state<Conversation[]>([]);
@@ -47,44 +52,72 @@ export class Chat {
     return () => void this.listeners.delete(listener);
   }
 
-  /** Opens the live connection and keeps the list current. Returns a function that closes it. */
+  /**
+   * Opens the live connection and keeps the list current. Phones cut connections of apps in the
+   * background, often without a sign, so coming back opens a new one. Returns a function that
+   * closes it.
+   */
   connect() {
-    const source = new EventSource('/api/v1/events');
+    let source: EventSource | undefined;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     let opened = false;
+    let hiddenSince = 0;
     const refreshAll = () => {
       void this.refresh().catch(() => {});
     };
-    source.onopen = () => {
-      this.online = true;
-      refreshAll();
-      // After a dropped connection, open pages must catch up on what they missed.
-      if (opened)
-        for (const { id } of this.conversations)
-          for (const listener of this.listeners) listener({ type: 'message', conversationId: id });
-      opened = true;
+    const close = () => {
+      clearTimeout(retry);
+      source?.close();
     };
-    source.onerror = () => {
-      this.online = false;
-      if (source.readyState === EventSource.CLOSED) refreshAll();
+    const open = () => {
+      close();
+      source = new EventSource('/api/v1/events');
+      source.onopen = () => {
+        this.online = true;
+        refreshAll();
+        // After a dropped connection, open pages must catch up on what they missed.
+        if (opened)
+          for (const { id } of this.conversations)
+            for (const listener of this.listeners)
+              listener({ type: 'message', conversationId: id });
+        opened = true;
+      };
+      source.onerror = () => {
+        this.online = false;
+        // The browser retries lost connections, but gives up after an error page, such as a proxy
+        // sends while Connect restarts.
+        if (source?.readyState !== EventSource.CLOSED) return;
+        refreshAll();
+        clearTimeout(retry);
+        retry = setTimeout(open, RETRY_MS);
+      };
+      source.onmessage = ({ data }) => {
+        const event = LiveEvent.parse(JSON.parse(data));
+        refreshAll();
+        for (const listener of this.listeners) listener(event);
+      };
+      source.addEventListener('signed-out', () => {
+        close();
+        void goto('/login');
+      });
     };
-    source.onmessage = ({ data }) => {
-      const event = LiveEvent.parse(JSON.parse(data));
-      refreshAll();
-      for (const listener of this.listeners) listener(event);
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenSince = Date.now();
+        return;
+      }
+      if (hiddenSince && Date.now() - hiddenSince > STALE_MS) open();
+      // People come back here right after choosing photos in Immich.
+      void this.refreshOutbox().catch(() => {});
     };
-    source.addEventListener('signed-out', () => {
-      source.close();
-      void goto('/login');
-    });
-    // People come back here right after choosing photos in Immich.
-    const checkOutbox = () => {
-      if (document.visibilityState === 'visible') void this.refreshOutbox().catch(() => {});
-    };
-    checkOutbox();
-    document.addEventListener('visibilitychange', checkOutbox);
+    open();
+    void this.refreshOutbox().catch(() => {});
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('online', open);
     return () => {
-      document.removeEventListener('visibilitychange', checkOutbox);
-      source.close();
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('online', open);
+      close();
     };
   }
 }

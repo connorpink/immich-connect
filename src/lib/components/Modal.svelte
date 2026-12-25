@@ -79,6 +79,7 @@ The window used by every dialog except Lightbox. Built on `<dialog>`, which hand
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 12px;
   }
   footer:not(:has(*)) {
@@ -92,9 +93,14 @@ The window used by every dialog except Lightbox. Built on `<dialog>`, which hand
     dialog,
     .wide {
       width: 100vw;
-      height: 100dvh;
+      height: var(--visible-height, 100dvh);
+      margin: 0;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
       border: 0;
       border-radius: 0;
+    }
+    footer {
+      padding-bottom: max(12px, var(--safe-bottom));
     }
   }
 </style>

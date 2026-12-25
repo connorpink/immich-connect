@@ -1,6 +1,6 @@
 {
   "name": "immich-connect",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "license": "AGPL-3.0-or-later",
@@ -11,9 +11,9 @@
   "scripts": {
     "dev": "vite dev --port 13100",
     "build": "vite build",
-    "start": "node build",
+    "start": "node server.js",
     "sync": "svelte-kit sync",
-    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && tsc --noEmit -p src/service-worker",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "test:unit": "vitest run --project unit",

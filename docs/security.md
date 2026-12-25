@@ -64,4 +64,6 @@ Browsers may keep a photo they already showed for up to 5 minutes.
 
 ## Running it safely
 
+The service worker stores only the app's own code and an offline page. Chats, photos and pages are never kept on the device, so logging out or losing access leaves nothing behind there.
+
 Use HTTPS, set `ADDRESS_HEADER` behind a proxy, and turn off `PASSWORD_LOGIN` if everyone uses OIDC. Keep the encryption key out of the repository and out of database backups.

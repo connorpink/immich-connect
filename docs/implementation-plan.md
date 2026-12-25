@@ -13,7 +13,8 @@
 | 7   | Groups and saving                   | New and removed members see only what they should; a saved original is identical and lands in the recipient's own album | Done             |
 | 8   | First deployment                    | Runs beside a real Immich over HTTPS with Authentik                                                                     | Needs a decision |
 | 9   | Friend requests, replies, reactions |                                                                                                                         | Later            |
-| 10  | Galleries, push, mobile             |                                                                                                                         | Later            |
+| 10  | Phones                              | Installs on Android and iOS; the phone tests pass in both engines                                                       | Done             |
+| 11  | Galleries, push                     |                                                                                                                         | Later            |
 
 ## Before the first deployment
 

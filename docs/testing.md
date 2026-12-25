@@ -1,14 +1,14 @@
 # Testing
 
-| Command                     | What it covers                                                                                     | Needs                                                                 |
-| --------------------------- | -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `pnpm check && pnpm lint`   | Types, style, and that only the adapter uses the Immich SDK                                        | Nothing                                                               |
-| `pnpm test:unit`            | Encryption, log redaction, limits, version choice, sorting, uploads, API documentation             | Nothing                                                               |
-| `./scripts/stack.sh test`   | Connect and its Immich adapter against real servers                                                | `up` and `seed`                                                       |
-| `./scripts/stack.sh e2e`    | Several people using the app in a browser, including OIDC login and automated accessibility checks | `up`, `seed` and `pnpm exec playwright install --only-shell chromium` |
-| `./scripts/stack.sh mutate` | Whether the tests notice missing protections. Takes over a minute                                  | `up` and `seed`                                                       |
+| Command                     | What it covers                                                                                     | Needs                                                                                    |
+| --------------------------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `pnpm check && pnpm lint`   | Types, style, and that only the adapter uses the Immich SDK                                        | Nothing                                                                                  |
+| `pnpm test:unit`            | Encryption, log redaction, limits, version choice, sorting, uploads, API documentation             | Nothing                                                                                  |
+| `./scripts/stack.sh test`   | Connect and its Immich adapter against real servers                                                | `up` and `seed`                                                                          |
+| `./scripts/stack.sh e2e`    | Several people using the app in a browser, including OIDC login and automated accessibility checks | `up`, `seed` and `pnpm exec playwright install --with-deps --only-shell chromium webkit` |
+| `./scripts/stack.sh mutate` | Whether the tests notice missing protections. Takes over a minute                                  | `up` and `seed`                                                                          |
 
-`stack.sh test` and `e2e` test the **running container**. After changing code, run `./scripts/stack.sh up` first. `test` and `e2e` accept file names to run less.
+`stack.sh test` and `e2e` test the container, and rebuild it first if the code changed. `test` and `e2e` accept file names to run less.
 
 ## Integration tests
 
@@ -24,6 +24,10 @@
 - `photos.test.ts` covers sharing, unsending, locked photos, and that no key reaches a browser.
 - `revocation.test.ts` covers ended sessions and deleted users. It takes about 35 seconds because it waits for the real recheck interval.
 
+## Browser tests
+
+`phone.test.ts` runs twice, as an Android phone and as an iPhone. The other files run on a desktop screen. To run one group: `./scripts/stack.sh e2e --project=iphone`.
+
 Tests create their own accounts and delete them afterwards.
 
 ## Testing the tests
@@ -35,6 +39,6 @@ A test that cannot fail proves nothing. `stack.sh mutate` copies the code, remov
 - Authentik itself. Dex stands in for it.
 - Video decoding, because headless Chromium lacks the codec. The test checks that byte ranges are served.
 - CI on GitHub runs only the first two rows. Run the others before a release.
-- Browsers other than Chromium.
+- Firefox, and real phones. `phone.test.ts` runs in the engines of Chrome and Safari with a phone's screen, but the on-screen keyboard, installing on iOS and the space around the camera are only imitated. Try those by hand on an iPhone and an Android phone after changing them.
 - What a screen reader user experiences; the automated checks find only some problems.
 - Load, and several Connect processes at once.

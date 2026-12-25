@@ -11,6 +11,8 @@ export async function signIn(browser: Browser, name: string, how: 'sso' | 'passw
     const { url } = message.location();
     // Tests running at the same time create and delete people, so a listed one can be gone already.
     if (/\/people\/[^/]+\/avatar$/.test(url) && message.text().includes('404')) return;
+    // Only Chrome on Android knows this setting. Safari ignores it and says so.
+    if (message.text().includes('interactive-widget')) return;
     problems.push(`${message.text()} ${url}`);
   });
   await page.goto('/');

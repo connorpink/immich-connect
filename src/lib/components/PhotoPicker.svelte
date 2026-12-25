@@ -259,6 +259,13 @@ app. Nothing is sent from here; `onpick` gets the choice.
     background: var(--accent-soft);
     color: var(--accent);
   }
+  @media (max-width: 420px) {
+    /* Fits all four on a phone. */
+    .tabs button {
+      padding: 0 9px;
+      font-size: 0.92rem;
+    }
+  }
   .tools {
     display: flex;
     align-items: center;

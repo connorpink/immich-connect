@@ -10,9 +10,16 @@
   --accent-soft: light-dark(#e7eafc, #262d4f);
   --mine: light-dark(#4250af, #3a47a0);
   --danger: light-dark(#b3261e, #ff9f97);
+  /* Room for the home bar of a phone. Not needed while the keyboard covers it. */
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* The part of the screen that is free: see viewport.ts. */
+  --app-height: calc(var(--visible-height, 100dvh) - env(safe-area-inset-top, 0px));
   font-family: system-ui, sans-serif;
   font-size: 16px;
   line-height: 1.45;
+}
+[data-keyboard] {
+  --safe-bottom: 0px;
 }
 *,
 *::before,
@@ -24,7 +31,14 @@ body {
   height: 100%;
   margin: 0;
 }
+html {
+  /* Without this, pulling down reloads the page. */
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+}
 body {
+  /* Keeps clear of the camera and the clock. */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
   background: var(--bg);
   color: var(--text);
 }
@@ -38,6 +52,11 @@ input,
 textarea {
   font: inherit;
   color: inherit;
+}
+button,
+a {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 button {
   cursor: pointer;

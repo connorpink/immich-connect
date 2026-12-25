@@ -1,6 +1,6 @@
 <!--
 @component
-One photo or video on the full screen, with keys and buttons to move to the next.
+One photo or video on the full screen, with keys, buttons and swipes to move to the next.
 -->
 <script lang="ts">
   import type { MessagePhoto } from '../contracts.ts';
@@ -25,6 +25,49 @@ One photo or video on the full screen, with keys and buttons to move to the next
   const move = (by: number) => {
     if (photos[index + by]) index += by;
   };
+
+  /** How far a swipe must go to count. */
+  const SWIPE = 60;
+  /** Room for the controls of a video, which are dragged sideways too. */
+  const CONTROLS = 90;
+  let touch: { x: number; y: number } | null = null;
+  let drag = $state(0);
+
+  function touchStart(event: TouchEvent) {
+    const { clientX: x, clientY: y } = event.touches[0]!;
+    const onControls =
+      event.target instanceof HTMLVideoElement &&
+      y > event.target.getBoundingClientRect().bottom - CONTROLS;
+    // Two fingers zoom, and one finger moves around in a zoomed photo.
+    const zooming = event.touches.length > 1 || (window.visualViewport?.scale ?? 1) > 1.01;
+    touch = zooming || onControls ? null : { x, y };
+    drag = 0;
+  }
+
+  function touchMove(event: TouchEvent) {
+    if (!touch) return;
+    const { clientX, clientY } = event.touches[0]!;
+    const [x, y] = [clientX - touch.x, clientY - touch.y];
+    drag = Math.abs(x) > Math.abs(y) ? x : 0;
+  }
+
+  function touchEnd(event: TouchEvent) {
+    if (!touch) return;
+    const { clientX, clientY } = event.changedTouches[0]!;
+    const [x, y] = [clientX - touch.x, clientY - touch.y];
+    touch = null;
+    drag = 0;
+    if (Math.abs(x) > Math.abs(y)) {
+      if (Math.abs(x) >= SWIPE) move(x < 0 ? 1 : -1);
+    } else if (y >= SWIPE * 1.5) dialog.close();
+  }
+
+  // Loads the neighbors early, so swiping does not show an empty screen.
+  $effect(() => {
+    for (const near of [photos[index + 1], photos[index - 1]])
+      if (near?.kind === 'image') new Image().src = `/api/v1/media/${near.id}/preview`;
+  });
+
   let dialog: HTMLDialogElement;
   $effect(() => dialog.showModal());
 </script>
@@ -34,6 +77,13 @@ One photo or video on the full screen, with keys and buttons to move to the next
   {onclose}
   aria-label={photo.kind === 'video' ? 'Video' : 'Photo'}
   onclick={(event) => event.target === dialog && dialog.close()}
+  ontouchstart={touchStart}
+  ontouchmove={touchMove}
+  ontouchend={touchEnd}
+  ontouchcancel={() => {
+    touch = null;
+    drag = 0;
+  }}
   onkeydown={(event) => {
     // A focused video uses the arrow keys itself.
     if (event.target instanceof HTMLVideoElement) return;
@@ -62,9 +112,15 @@ One photo or video on the full screen, with keys and buttons to move to the next
   {#if photo.kind === 'video'}
     <!-- Opened by pressing play, so starting right away is expected. -->
     <!-- svelte-ignore a11y_media_has_caption, a11y_autoplay -->
-    <video src="/api/v1/media/{photo.id}/video" controls autoplay playsinline></video>
+    <video
+      src="/api/v1/media/{photo.id}/video"
+      style:translate="{drag}px"
+      controls
+      autoplay
+      playsinline
+    ></video>
   {:else}
-    <img src="/api/v1/media/{photo.id}/preview" alt="" />
+    <img src="/api/v1/media/{photo.id}/preview" alt="" style:translate="{drag}px" />
   {/if}
 </dialog>
 {#if saving}
@@ -80,6 +136,7 @@ One photo or video on the full screen, with keys and buttons to move to the next
     padding: 0;
     border: 0;
     background: rgb(0 0 0 / 0.92);
+    overscroll-behavior: contain;
   }
   dialog[open] {
     display: grid;
@@ -98,11 +155,11 @@ One photo or video on the full screen, with keys and buttons to move to the next
     background: rgb(0 0 0 / 0.5);
   }
   .close {
-    top: 12px;
+    top: calc(12px + env(safe-area-inset-top, 0px));
     right: 12px;
   }
   .save {
-    top: 12px;
+    top: calc(12px + env(safe-area-inset-top, 0px));
     right: 68px;
   }
   .previous {

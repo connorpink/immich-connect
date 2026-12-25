@@ -5,6 +5,7 @@ chat, so nothing carries over from one to the next.
 -->
 <script lang="ts">
   import { getContext, onMount, tick } from 'svelte';
+  import { afterNavigate } from '$app/navigation';
   import { api, errorText } from '#lib/api.ts';
   import type { Chat } from '#lib/chat.svelte.ts';
   import Avatar from '#lib/components/Avatar.svelte';
@@ -25,6 +26,7 @@ chat, so nothing carries over from one to the next.
   import { newId } from '#lib/new-id.ts';
   import { dayLabel, noticeText, timeOfDay } from '#lib/format.ts';
   import { isSendable } from '#lib/sendable.ts';
+  import { isTouch } from '#lib/viewport.ts';
 
   let { id }: { id: string } = $props();
   const chat = getContext<Chat>('chat');
@@ -66,7 +68,42 @@ chat, so nothing carries over from one to the next.
     messages.findLast((m) => m.senderId === chat.me.id && !m.unsent && !m.notice),
   );
 
-  const nearBottom = () => list.scrollHeight - list.scrollTop - list.clientHeight < 120;
+  /** Whether the page before this one in the browser's history is the chat list. */
+  let cameFromList = false;
+  afterNavigate(({ from, type }) => {
+    cameFromList = from?.url.pathname === '/' && type !== 'popstate';
+  });
+
+  /** Goes back instead of forward to the list. Otherwise a phone's own Back would reopen this chat. */
+  function back(event: MouseEvent) {
+    if (!cameFromList || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    event.preventDefault();
+    history.back();
+  }
+
+  const nearBottom = (node: HTMLElement = list) =>
+    node.scrollHeight - node.scrollTop - node.clientHeight < 120;
+
+  /** Keeps the newest message in view when the keyboard opens or the message box grows. */
+  function stayAtEnd(node: HTMLElement) {
+    let atEnd = true;
+    let height = node.clientHeight;
+    const onScroll = () => {
+      // While the height changes, the position says nothing about what the person was looking at.
+      if (node.clientHeight === height) atEnd = nearBottom(node);
+    };
+    const observer = new ResizeObserver(() => {
+      height = node.clientHeight;
+      if (atEnd) node.scrollTop = node.scrollHeight;
+    });
+    node.addEventListener('scroll', onScroll);
+    observer.observe(node);
+    return () => {
+      node.removeEventListener('scroll', onScroll);
+      observer.disconnect();
+    };
+  }
+
   async function scrollToEnd() {
     await tick();
     list.scrollTop = list.scrollHeight;
@@ -211,21 +248,23 @@ chat, so nothing carries over from one to the next.
 
 <section aria-label="Chat with {title}">
   <header>
-    <a class="icon-button back" href="/" aria-label="Back to chats"><Icon name="back" /></a>
+    <a class="icon-button back" href="/" aria-label="Back to chats" onclick={back}>
+      <Icon name="back" />
+    </a>
     {#if isGroup}
       <Avatar group name={title} size={36} />
-      <h2>{title}</h2>
+      <h1>{title}</h1>
       <button class="button quiet people" onclick={() => (showGroup = true)}>
         {conversation?.members.length}
         {conversation?.members.length === 1 ? 'person' : 'people'}
       </button>
     {:else if others[0]}
       <Avatar immichUserId={others[0].immichUserId} name={others[0].name} size={36} />
-      <h2>{title}</h2>
+      <h1>{title}</h1>
     {/if}
   </header>
 
-  <div class="messages" bind:this={list}>
+  <div class="messages" bind:this={list} {@attach stayAtEnd}>
     {#if hasMore}<button class="button quiet older" onclick={loadOlder}>
         Earlier messages
       </button>{/if}
@@ -278,6 +317,7 @@ chat, so nothing carries over from one to the next.
     {/each}
   </div>
 
+  {#if !chat.online}<p class="muted notice offline" role="status">Reconnecting…</p>{/if}
   {#if error}<p class="error notice" role="alert">{error}</p>{/if}
   <form
     onsubmit={(event) => {
@@ -361,12 +401,15 @@ chat, so nothing carries over from one to the next.
         bind:value={draft}
         onkeydown={(event) => {
           if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+          // On-screen keyboards have no Shift+Enter, so there Enter starts a new line.
+          if (isTouch()) return;
           event.preventDefault();
           void send();
         }}></textarea>
       <button
         class="icon-button"
         aria-label={sending ? 'Sending' : 'Send'}
+        onmousedown={(event) => event.preventDefault()}
         disabled={sending || (!draft.trim() && !attached.length)}
       >
         <Icon name="send" />
@@ -426,20 +469,23 @@ chat, so nothing carries over from one to the next.
     padding: 8px 16px;
     border-bottom: 1px solid var(--line);
   }
-  h2 {
+  h1 {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: 1.05rem;
   }
-  .back {
+  /* Wider screens say this below the chat list. */
+  .back,
+  .offline {
     display: none;
   }
   .messages {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 16px;
     display: flex;
     flex-direction: column;
@@ -536,7 +582,7 @@ chat, so nothing carries over from one to the next.
     padding: 4px 20px;
   }
   form {
-    padding: 8px 12px max(12px, env(safe-area-inset-bottom));
+    padding: 8px 12px max(12px, var(--safe-bottom));
   }
   .compose {
     display: flex;
@@ -611,6 +657,9 @@ chat, so nothing carries over from one to the next.
   @media (max-width: 720px) {
     .back {
       display: inline-grid;
+    }
+    .offline {
+      display: block;
     }
     header {
       padding-inline-start: 4px;

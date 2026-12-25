@@ -68,7 +68,7 @@ Login with an Immich password or through its OIDC provider, whichever is turned 
 
 <style>
   main {
-    min-height: 100dvh;
+    min-height: var(--app-height);
     display: grid;
     place-items: center;
     padding: 16px;

@@ -10,9 +10,11 @@ The frame of all signed-in pages: the chat list and the live connection.
   import { Chat } from '#lib/chat.svelte.ts';
   import Avatar from '#lib/components/Avatar.svelte';
   import Icon from '#lib/components/Icon.svelte';
+  import InstallHint from '#lib/components/InstallHint.svelte';
   import PeoplePicker from '#lib/components/PeoplePicker.svelte';
   import type { Conversation } from '#lib/contracts.ts';
   import { dayLabel, noticeText, timeOfDay } from '#lib/format.ts';
+  import { followKeyboard } from '#lib/viewport.ts';
 
   let { data, children } = $props();
   const chat = new Chat(untrack(() => data.me));
@@ -21,6 +23,7 @@ The frame of all signed-in pages: the chat list and the live connection.
   const unread = $derived(chat.conversations.reduce((sum, c) => sum + c.unreadCount, 0));
 
   $effect(() => chat.connect());
+  $effect(() => followKeyboard());
 
   // The open chat is gone: this person left the group or was removed from it.
   $effect(() => {
@@ -106,6 +109,7 @@ The frame of all signed-in pages: the chat list and the live connection.
         </div>
       {/if}
     </nav>
+    <InstallHint />
     <footer>
       <span>{chat.me.name}</span>
       {#if !chat.online}<span class="muted" role="status">Reconnecting…</span>{/if}
@@ -121,7 +125,7 @@ The frame of all signed-in pages: the chat list and the live connection.
 
 <style>
   .app {
-    height: 100dvh;
+    height: var(--app-height);
     display: grid;
     grid-template-columns: 320px 1fr;
   }
@@ -141,6 +145,7 @@ The frame of all signed-in pages: the chat list and the live connection.
     padding: 10px 10px 10px 18px;
   }
   footer {
+    padding-bottom: max(10px, var(--safe-bottom));
     border-top: 1px solid var(--line);
   }
   h1 {
@@ -156,6 +161,7 @@ The frame of all signed-in pages: the chat list and the live connection.
   nav {
     flex: 1;
     overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 0 8px;
   }
   nav a {
