@@ -1,4 +1,5 @@
-FROM node:26-alpine AS build
+# Built once on the native platform: the result is plain JavaScript that runs on any.
+FROM --platform=$BUILDPLATFORM node:26-alpine AS build
 WORKDIR /app
 RUN npm install --global pnpm@10.8.1
 COPY package.json pnpm-lock.yaml .npmrc ./

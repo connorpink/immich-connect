@@ -2,6 +2,7 @@ node_modules/
 build/
 .svelte-kit/
 dev/.env
+deploy/.env
 dev/sample-media/
 test-results/
 playwright-report/
