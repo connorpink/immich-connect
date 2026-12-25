@@ -31,7 +31,7 @@ Login with an Immich password or through its OIDC provider, whichever is turned 
 
 <main>
   <div class="card">
-    <img src="/icon.svg" alt="" width="56" height="56" />
+    <img src="/icons/petals/icon.svg" alt="" width="56" height="56" />
     <h1>Immich Connect</h1>
     <p class="muted">Use your Immich account.</p>
 

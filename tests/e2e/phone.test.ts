@@ -195,7 +195,7 @@ test('without a connection it says so, and keeps nothing private', async ({
   });
   expect(stored).toContain('/offline.html');
   const appCode =
-    /^\/(_app\/immutable\/|offline\.html$|manifest\.webmanifest$|[a-z0-9-]+\.(svg|png)$)/;
+    /^\/(_app\/immutable\/|offline\.html$|manifest\.webmanifest$|icons\/petals\/[a-z0-9-]+\.(svg|png)$)/;
   expect(stored.filter((path) => !appCode.test(path))).toEqual([]);
 
   // Playwright cannot take its Safari engine offline in a way service workers notice.
@@ -216,7 +216,7 @@ test('can be installed', async ({ browser, browserName }) => {
   const manifest = await (await page.request.get('/manifest.webmanifest')).json();
   const icons = [
     ...manifest.icons.filter(({ type }: { type: string }) => type === 'image/png'),
-    { src: '/apple-touch-icon.png', sizes: '180x180' },
+    { src: '/icons/petals/apple-touch-icon.png', sizes: '180x180' },
   ];
   expect(icons).toHaveLength(4);
   for (const { src, sizes } of icons) {
@@ -229,7 +229,12 @@ test('can be installed', async ({ browser, browserName }) => {
   // Proxies such as Cloudflare must not hold on to files that change with an update.
   const rule = async (path: string) =>
     (await page.request.get(path)).headers()['cache-control'] ?? '';
-  for (const path of ['/service-worker.js', '/manifest.webmanifest', '/icon.svg', '/login'])
+  for (const path of [
+    '/service-worker.js',
+    '/manifest.webmanifest',
+    '/icons/petals/icon.svg',
+    '/login',
+  ])
     expect(await rule(path), path).toContain('no-cache');
   const code = await page.locator('link[href*="/immutable/"]').first().getAttribute('href');
   expect(await rule(code!)).toContain('immutable');

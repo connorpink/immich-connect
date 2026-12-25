@@ -1,4 +1,4 @@
-# <img src="static/icon.svg" alt="" width="36" height="36"> Immich Connect
+# <img src="static/icons/petals/icon.svg" alt="" width="36" height="36"> Immich Connect
 
 [![Release](https://img.shields.io/github/v/release/connorpink/immich-connect)](https://github.com/connorpink/immich-connect/releases)
 [![Immich](https://img.shields.io/badge/Immich-4.0.1-4250af)](#supported-immich-versions)
