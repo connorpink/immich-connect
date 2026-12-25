@@ -17,6 +17,7 @@ Connect is **not** end-to-end encrypted. The server's operator can read messages
 | Requests from other sites    | Every write checks the `Origin` header                                                                                                              |
 | Script injection             | Text is always escaped, and a content security policy blocks foreign scripts                                                                        |
 | Password guessing            | Login attempts are limited per address                                                                                                              |
+| Notifications                | Encrypted for the device, and without message text. Sent only to known push services, so nobody can make the server call other addresses            |
 | Leaks through logs           | Secrets, message text and email addresses are not logged. Fields with secret-like names are blanked                                                 |
 
 Immich passwords are passed to Immich and never stored. Connect never uses an administrator account.
@@ -41,6 +42,7 @@ These can be sent only to the person who owns them, in a direct chat. Both peopl
 | ---------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | Logout                                                     | At once, in Connect and Immich                                                    |
 | Session ended in Immich, password changed, account deleted | Within about 30 seconds, plus up to 20 for an open live connection                |
+| Notifications turned off, or logged out                    | At once. After a session ended in Immich, within about 30 seconds                 |
 | Message unsent                                             | At once. The Immich link is deleted too. Copies that recipients saved stay theirs |
 | Removed from a group, or left it                           | At once. When the last member leaves, all links of the group are deleted          |
 | Link deleted in Immich                                     | At once                                                                           |
@@ -60,6 +62,7 @@ Browsers may keep a photo they already showed for up to 5 minutes.
 - **Recipients can keep what they saw**, through screenshots or saved previews, even when saving is off.
 - **Saved originals include location and camera details.** The sender is told so next to the switch, which is on by default.
 - **Anyone can be added to a group** by someone who can find them. They can leave, but not refuse.
+- **Push services** see which server notifies a device, and when. A notification that already arrived stays on the screen after its message is unsent.
 - **During an Immich outage**, sessions cannot be rechecked and stay valid for text.
 
 ## Running it safely

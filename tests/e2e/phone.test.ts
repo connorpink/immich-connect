@@ -351,3 +351,134 @@ test('catches up after sleeping and after an outage', async ({ browser }) => {
   await expect(message(missed)).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText('Reconnecting…').filter({ visible: true })).toBeHidden();
 });
+
+/** Headless browsers have no push service, so this replaces only the registration with one. */
+async function fakeRegistration(page: Page) {
+  await page.context().grantPermissions(['notifications']);
+  await page.addInitScript(() => {
+    let current: unknown = null;
+    PushManager.prototype.getSubscription = async () => current as PushSubscription | null;
+    PushManager.prototype.subscribe = async (options) => {
+      const key = String(options!.applicationServerKey).replaceAll('-', '+').replaceAll('_', '/');
+      const bytes = Uint8Array.from(atob(key), (letter) => letter.charCodeAt(0));
+      const endpoint = `https://push.invalid/${crypto.randomUUID()}`;
+      current = {
+        endpoint,
+        options: { applicationServerKey: bytes.buffer },
+        toJSON: () => ({ endpoint, keys: { p256dh: 'A'.repeat(87), auth: 'A'.repeat(22) } }),
+        unsubscribe: async () => ((current = null), true),
+      };
+      return current as PushSubscription;
+    };
+  });
+}
+
+test('notifications are turned on and off for this device', async ({ browser, browserName }) => {
+  test.skip(browserName !== 'chromium', 'only Chromium can allow notifications in a test');
+  const { page, problems } = await signIn(browser, ben.email, 'password');
+  await fakeRegistration(page);
+  const calls: string[] = [];
+  page.on('response', (response) => {
+    if (response.url().endsWith('/push/subscription'))
+      calls.push(`${response.request().method()} ${response.status()}`);
+  });
+  await page.reload();
+  const hint = page.getByRole('region', { name: 'Notifications' });
+  const bell = page.getByRole('button', { name: 'Notifications on this device' });
+  await expect(hint).toBeVisible();
+  await expectFits(page, 'list with a hint');
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await hint.getByRole('button', { name: 'Turn on' }).tap();
+  await expect(bell).toHaveAttribute('aria-pressed', 'true');
+  await expect(hint).toBeHidden();
+  expect(calls).toEqual(['PUT 204']);
+
+  // Stays on, and registers again in case the browser changed something.
+  await page.reload();
+  await expect(bell).toHaveAttribute('aria-pressed', 'true');
+  expect(calls).toEqual(['PUT 204', 'PUT 204']);
+
+  await bell.tap();
+  await expect(bell).toHaveAttribute('aria-pressed', 'false');
+  expect(calls.at(-1)).toBe('DELETE 204');
+  await page.reload();
+  await expect(bell).toHaveAttribute('aria-pressed', 'false');
+  expect(calls).toHaveLength(3);
+  expect(problems).toEqual([]);
+});
+
+test('a notification opens its chat, and goes away once read', async ({ browser, browserName }) => {
+  test.skip(browserName !== 'chromium', 'only Chromium can deliver a push message in a test');
+  const { page, problems } = await signIn(browser, ben.email, 'password');
+  await page.context().grantPermissions(['notifications']);
+  await waitForWorker(page);
+  const devtools = await page.context().newCDPSession(page);
+  const registered = new Promise<string>((resolve) =>
+    devtools.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => {
+      if (registrations[0]) resolve(registrations[0].registrationId);
+    }),
+  );
+  await devtools.send('ServiceWorker.enable');
+  const registrationId = await registered;
+  const deliver = (title: string) =>
+    devtools.send('ServiceWorker.deliverPushMessage', {
+      origin: new URL(page.url()).origin,
+      registrationId,
+      data: JSON.stringify({ title, conversationId: chatId, unread: 2 }),
+    });
+  const shown = () =>
+    page.evaluate(async () =>
+      (await (await navigator.serviceWorker.ready).getNotifications()).map(({ title }) => title),
+    );
+  await deliver('New message from Ann');
+  await expect.poll(shown).toEqual(['New message from Ann']);
+  // One per chat, not a pile.
+  await deliver('New message from Ann again');
+  await expect.poll(shown).toEqual(['New message from Ann again']);
+
+  const [worker] = page.context().serviceWorkers();
+  await worker!.evaluate(async () => {
+    const scope = globalThis as unknown as {
+      registration: ServiceWorkerRegistration;
+      dispatchEvent(event: Event): boolean;
+      NotificationEvent: new (type: string, init: object) => Event;
+    };
+    const [notification] = await scope.registration.getNotifications();
+    scope.dispatchEvent(new scope.NotificationEvent('notificationclick', { notification }));
+  });
+  await expect(page).toHaveURL(new RegExp(`/c/${chatId}$`));
+  await expect(newest(page)).toBeVisible();
+  await expect.poll(shown).toEqual([]);
+
+  await deliver('New message from Ann');
+  await expect.poll(shown).toHaveLength(1);
+  await send(ann, chatId, { body: 'Read at once' });
+  await expect(page.getByRole('article').getByText('Read at once')).toBeVisible();
+  await expect.poll(shown).toEqual([]);
+  expect(problems).toEqual([]);
+});
+
+test('a chat can be muted', async ({ browser }) => {
+  const [me, other] = await Promise.all([
+    createPerson('Mia'),
+    createPerson(`Noisy ${Date.now()}${Math.random()}`),
+  ]);
+  await me.client.post('/conversations', { immichUserId: other.immichId });
+  const { page, problems } = await signIn(browser, me.email, 'password');
+  const link = page.getByRole('link', { name: new RegExp(other.name) });
+  await link.click();
+  const mute = page.getByRole('button', { name: 'Mute this chat' });
+  await expect(mute).toHaveAttribute('aria-pressed', 'false');
+  await mute.tap();
+  await expect(mute).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('link', { name: 'Back to chats' }).click();
+  await expect(link.getByRole('img', { name: 'Muted' })).toBeVisible();
+  await expectFits(page, 'list');
+  await page.reload();
+  await link.click();
+  await expect(mute).toHaveAttribute('aria-pressed', 'true');
+  await mute.tap();
+  await expect(mute).toHaveAttribute('aria-pressed', 'false');
+  expect(problems).toEqual([]);
+  await Promise.all([me.remove(), other.remove()]);
+});

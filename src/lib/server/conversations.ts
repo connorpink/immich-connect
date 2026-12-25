@@ -2,6 +2,7 @@ import { sql } from 'kysely';
 import type { Conversation } from '#lib/contracts.ts';
 import type { Db } from './db/index.ts';
 import type { Viewer } from './identity.ts';
+import { requireMember } from './membership.ts';
 import { loadMessages } from './messages.ts';
 import { findPeople } from './people.ts';
 
@@ -49,6 +50,7 @@ export async function listConversations(db: Db, viewer: Viewer): Promise<Convers
       'conversations.kind',
       'conversations.title',
       'conversations.owner_id',
+      'me.muted',
       eb
         .selectFrom('messages')
         .select('messages.id')
@@ -108,5 +110,17 @@ export async function listConversations(db: Db, viewer: Viewer): Promise<Convers
       })),
     lastMessage: lastMessages.find((m) => m.conversationId === conversation.id) ?? null,
     unreadCount: conversation.unread ?? 0,
+    muted: conversation.muted,
   }));
+}
+
+/** Turns notifications about one chat off or on, for this person on all devices. */
+export async function setMuted(db: Db, viewer: Viewer, conversationId: string, muted: boolean) {
+  await requireMember(db, viewer, conversationId);
+  await db
+    .updateTable('conversation_members')
+    .set({ muted })
+    .where('conversation_id', '=', conversationId)
+    .where('user_id', '=', viewer.userId)
+    .execute();
 }

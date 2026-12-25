@@ -84,7 +84,17 @@ export async function createSession(db: Db, immich: ImmichSession) {
 }
 
 /** Finds the viewer behind a cookie. Null when it is unknown, expired or ended in Immich. */
-export async function authenticate(db: Db, cookie: string): Promise<Viewer | null> {
+export const authenticate = (db: Db, cookie: string) =>
+  findViewer(db, 'token_hash', sha256(cookie));
+
+/** The same for something done on behalf of a login while that person is away. */
+export const viewerOfSession = (db: Db, sessionId: string) => findViewer(db, 'id', sessionId);
+
+async function findViewer(
+  db: Db,
+  column: 'token_hash' | 'id',
+  value: Buffer | string,
+): Promise<Viewer | null> {
   const row = await db
     .selectFrom('sessions')
     .innerJoin('users', 'users.id', 'sessions.user_id')
@@ -96,7 +106,7 @@ export async function authenticate(db: Db, cookie: string): Promise<Viewer | nul
       'users.display_name',
       'identities.external_id',
     ])
-    .where('sessions.token_hash', '=', sha256(cookie))
+    .where(`sessions.${column}`, '=', value)
     .where('sessions.expires_at', '>', new Date())
     .where('identities.provider', '=', 'immich')
     .executeTakeFirst();

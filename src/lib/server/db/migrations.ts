@@ -106,4 +106,25 @@ export const migrations: Record<string, Migration> = {
       for (const statement of statements) await sql.raw(statement).execute(db);
     },
   },
+  '0004_notifications': {
+    async up(db) {
+      const statements = [
+        `alter table conversation_members add column muted boolean not null default false`,
+        // One per login, so that logging out also ends the notifications.
+        `create table push_subscriptions (
+          session_id uuid primary key references sessions on delete cascade,
+          endpoint text not null unique,
+          p256dh text not null,
+          auth text not null,
+          created_at timestamptz not null default now()
+        )`,
+        `create table push_keys (
+          id smallint primary key check (id = 1),
+          public_key text not null,
+          private_key bytea not null
+        )`,
+      ];
+      for (const statement of statements) await sql.raw(statement).execute(db);
+    },
+  },
 };

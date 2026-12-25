@@ -101,6 +101,8 @@ services:
       ORIGIN: http://localhost:13100
       # The tests log in often, always from the same address.
       LOGIN_ATTEMPTS_PER_MINUTE: '300'
+      # The browser tests register here. This name never exists, so nothing leaves the machine.
+      PUSH_HOSTS: push.invalid
       PORT: '13100'
       IMMICH_URL: http://immich:2283
       DATABASE_URL: postgres://connect:${CONNECT_DB_PASSWORD}@connect-db:5432/connect

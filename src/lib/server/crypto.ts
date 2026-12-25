@@ -1,4 +1,4 @@
-/** Encryption of the secrets Connect has to keep: Immich tokens and share link keys. */
+/** Encryption of the secrets Connect has to keep: Immich tokens, share link keys and the push key. */
 
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 
@@ -7,7 +7,7 @@ const IV_BYTES = 12;
 const TAG_BYTES = 16;
 
 /** What a secret is for. A secret sealed for one purpose does not open for another. */
-export type SecretPurpose = 'immich-session' | 'share-key';
+export type SecretPurpose = 'immich-session' | 'share-key' | 'push-key';
 
 /**
  * AES-256-GCM. `purpose` and `owner` are authenticated, so a ciphertext copied to another row or

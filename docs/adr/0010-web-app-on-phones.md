@@ -6,4 +6,4 @@
 
 **Why nothing private is stored.** Photos belong to someone else and can be unsent, and membership can end. A copy on the device would outlive both, and logging out.
 
-**Cost.** Chats cannot be read offline. Installing needs HTTPS, and on iOS takes a few taps by hand. Notifications need Web Push, which is not built yet: it sends through servers of Apple, Google or Mozilla, so messages would have to stay out of the notification or be encrypted.
+**Cost.** Chats cannot be read offline. Installing needs HTTPS, and on iOS takes a few taps by hand. Notifications pass through servers of Apple, Google or Mozilla: see [ADR 11](0011-notifications.md).

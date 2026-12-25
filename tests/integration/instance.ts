@@ -78,7 +78,8 @@ export async function startConnect(options: {
   const port = await freePort();
   const origin = options.env?.ORIGIN ?? `http://localhost:${port}`;
   const child = spawn('node', ['build'], {
-    cwd: options.cwd,
+    // Set by scripts/mutate.ts, to test its changed copy.
+    cwd: options.cwd ?? process.env.CONNECT_BUILD,
     env: {
       PATH: process.env.PATH,
       HOST: '127.0.0.1',

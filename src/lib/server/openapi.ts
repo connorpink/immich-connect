@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import * as c from '#lib/contracts.ts';
 
-type Method = 'get' | 'post' | 'patch' | 'delete';
+type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
 /** One line of the API documentation. */
 interface Route {
   path: string;
@@ -72,6 +72,18 @@ export const routes: Route[] = [
     body: c.MarkReadRequest,
     ok: 204,
   }),
+  route('put', '/conversations/{id}/mute', 'Turn notifications about a chat off or on', {
+    body: c.MuteRequest,
+    ok: 204,
+  }),
+  route('get', '/push/key', 'Public key for registering a browser for notifications', {
+    response: c.PushKey,
+  }),
+  route('put', '/push/subscription', 'Send notifications to this browser until it logs out', {
+    body: c.PushSubscriptionRequest,
+    ok: 204,
+  }),
+  route('delete', '/push/subscription', 'Stop notifications to this browser', { ok: 204 }),
   route('delete', '/messages/{id}', 'Unsend my message and its photos', { ok: 204 }),
   route('get', '/messages/{id}/photos', 'All photos of a message, 100 per page', {
     query: ['after'],

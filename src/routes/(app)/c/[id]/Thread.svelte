@@ -23,6 +23,7 @@ chat, so nothing carries over from one to the next.
     type Message,
     type MessagePhoto,
   } from '#lib/contracts.ts';
+  import { notifications } from '#lib/notifications.svelte.ts';
   import { newId } from '#lib/new-id.ts';
   import { dayLabel, noticeText, timeOfDay } from '#lib/format.ts';
   import { isSendable } from '#lib/sendable.ts';
@@ -118,6 +119,7 @@ chat, so nothing carries over from one to the next.
     const seq = messages.at(-1)?.seq ?? 0;
     if (seq <= markedSeq || document.visibilityState !== 'visible') return;
     markedSeq = seq;
+    void notifications.clear(id).catch(() => {});
     void api.markRead(id, seq).catch(() => (markedSeq = 0));
   }
 
@@ -223,6 +225,15 @@ chat, so nothing carries over from one to the next.
     }
   }
 
+  async function toggleMuted() {
+    try {
+      await api.mute(id, !conversation?.muted);
+      await chat.refresh();
+    } catch (cause) {
+      error = errorText(cause);
+    }
+  }
+
   async function clearWaiting() {
     const what = waiting.length === 1 ? 'this photo' : `these ${waiting.length} photos`;
     if (!confirm(`Take ${what} off the list? Nothing is deleted from Immich.`)) return;
@@ -261,6 +272,16 @@ chat, so nothing carries over from one to the next.
     {:else if others[0]}
       <Avatar immichUserId={others[0].immichUserId} name={others[0].name} size={36} />
       <h1>{title}</h1>
+    {/if}
+    {#if conversation}
+      <button
+        class={['icon-button', { mute: !isGroup }]}
+        aria-label="Mute this chat"
+        aria-pressed={conversation.muted}
+        onclick={toggleMuted}
+      >
+        <Icon name={conversation.muted ? 'bell-off' : 'bell'} />
+      </button>
     {/if}
   </header>
 
@@ -515,7 +536,8 @@ chat, so nothing carries over from one to the next.
     font-size: 0.8rem;
     font-weight: 600;
   }
-  .people {
+  .people,
+  .mute {
     margin-inline-start: auto;
     flex: none;
     font-size: 0.9rem;

@@ -139,6 +139,46 @@ const mutations: Mutation[] = [
     replace: 'false',
     tests: 'revocation',
   },
+  {
+    name: 'notifications go to any address a browser names',
+    file: `${S}/push.ts`,
+    find: `if (!isPushService(endpoint)) {`,
+    replace: 'if (false) {',
+    tests: 'push',
+  },
+  {
+    name: 'push services can redirect the server',
+    file: `${S}/push.ts`,
+    find: `redirect: 'error'`,
+    replace: `redirect: 'follow'`,
+    tests: 'push',
+  },
+  {
+    name: 'muted chats still notify',
+    file: `${S}/push.ts`,
+    find: `.where('member.muted', '=', false)`,
+    replace: '',
+    tests: 'push',
+  },
+  {
+    name: 'notifications continue after the session ended in Immich',
+    file: `${S}/push.ts`,
+    find: `if (!(await viewerOfSession(db, device.session_id))) return;`,
+    replace: '',
+    tests: 'push',
+  },
+  {
+    name: 'a device keeps the notifications of whoever used it before',
+    file: `${S}/push.ts`,
+    find: `await trx
+      .deleteFrom('push_subscriptions')
+      .where('endpoint', '=', endpoint)
+      .where('session_id', '<>', viewer.sessionId)
+      .execute();`,
+    replace: `if (await trx.selectFrom('push_subscriptions').select('endpoint')
+      .where('endpoint', '=', endpoint).executeTakeFirst()) return;`,
+    tests: 'push',
+  },
 ];
 
 const run = (command: string, args: string[], cwd: string, env = process.env) =>
@@ -181,11 +221,23 @@ async function check(mutation: Mutation | null, tests: string): Promise<string |
       'node_modules/.bin/vitest',
       ['run', '--project', 'integration', '--bail', '1', ...files],
       root,
-      { ...process.env, ORIGIN: connect.origin, DATABASE_URL: database.url },
+      {
+        ...process.env,
+        ORIGIN: connect.origin,
+        DATABASE_URL: database.url,
+        CONNECT_BUILD: copy,
+      },
     );
     if (!/Tests +.*\d+ (passed|failed)/.test(result.output))
       return `the tests did not run: ${result.output.slice(-500)}`;
-    if (mutation) return result.ok ? 'NOT NOTICED by the tests' : null;
+    if (mutation) {
+      if (result.ok) return 'NOT NOTICED by the tests';
+      // A test that merely ran out of time proves nothing.
+      if (result.output.includes('Test timed out'))
+        return `timed out: ${result.output.slice(-800)}`;
+      console.log(`  ${mutation.name}: noticed by "${/FAIL +(.+)/.exec(result.output)?.[1]}"`);
+      return null;
+    }
     return result.ok ? null : `fails without any change: ${result.output.slice(-1500)}`;
   } finally {
     await connect?.stop();
@@ -203,7 +255,7 @@ process.on('exit', () => {
 });
 
 // These wait for real recheck intervals, so they start first.
-const SLOW = ['photos', 'revocation'];
+const SLOW = ['photos', 'revocation', 'push'];
 const isSlow = (tests: string) => SLOW.some((name) => tests.includes(name));
 
 // First the unchanged app, because a test that always fails would seem to notice everything.

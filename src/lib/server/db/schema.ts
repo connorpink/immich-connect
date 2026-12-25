@@ -43,7 +43,19 @@ export interface Database {
     last_read_seq: Generated<number>;
     /** Members see only messages after this one. */
     joined_seq: Generated<number>;
+    /** No notifications about this chat. */
+    muted: Generated<boolean>;
   };
+  /** Where to send notifications for one login: an address at Apple, Google, Mozilla or Microsoft. */
+  push_subscriptions: {
+    session_id: string;
+    endpoint: string;
+    p256dh: string;
+    auth: string;
+    created_at: Timestamp;
+  };
+  /** One row: the key pair with which this server identifies itself to push services. */
+  push_keys: { id: number; public_key: string; private_key: Buffer };
   messages: {
     id: string;
     seq: Generated<number>;

@@ -16,6 +16,11 @@ const schema = z.object({
     .refine((key) => key.length === 32, 'must be 32 random bytes, base64 encoded'),
   LOGIN_ATTEMPTS_PER_MINUTE: z.coerce.number().int().positive().default(10),
   PASSWORD_LOGIN: z.stringbool().default(true),
+  PUSH_HOSTS: z
+    .string()
+    .default('push.apple.com,fcm.googleapis.com,push.services.mozilla.com,notify.windows.com')
+    .transform((value) => value.split(',').map((host) => host.trim().toLowerCase()))
+    .transform((hosts) => hosts.filter(Boolean)),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
 });
 

@@ -75,6 +75,8 @@ export const Conversation = z.object({
   members: z.array(Member),
   lastMessage: Message.nullable(),
   unreadCount: z.number(),
+  /** No notifications about this chat. */
+  muted: z.boolean(),
 });
 
 export const StartConversationRequest = z.object({ immichUserId: z.uuid() });
@@ -161,6 +163,20 @@ export const Outbox = z.object({
 export const ClearOutboxRequest = z.object({
   assetIds: z.array(z.uuid()).min(1).max(MAX_PHOTOS_PER_MESSAGE),
 });
+/** The server's public key, which browsers ask for when they register for notifications. */
+export const PushKey = z.object({ publicKey: z.string() });
+const base64url = (bytes: number) =>
+  z
+    .string()
+    .regex(/^[\w-]+=*$/)
+    .transform((value) => value.replace(/=+$/, ''))
+    .refine((value) => value.length === Math.ceil((bytes * 8) / 6), 'has the wrong length');
+/** What a browser's PushSubscription looks like as JSON. */
+export const PushSubscriptionRequest = z.object({
+  endpoint: z.url({ protocol: /^https$/ }).max(2000),
+  keys: z.object({ p256dh: base64url(65), auth: base64url(16) }),
+});
+export const MuteRequest = z.object({ muted: z.boolean() });
 /** The body of every failed request. `message` is safe to show. */
 export const ApiError = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 
@@ -169,6 +185,14 @@ export const LiveEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('message'), conversationId: z.uuid() }),
   z.object({ type: z.literal('read'), conversationId: z.uuid() }),
 ]);
+
+/** The encrypted content of a notification. Holds no message text. */
+export interface PushMessage {
+  title: string;
+  conversationId: string;
+  /** Unread messages in all chats that are not muted, for the number on the app's icon. */
+  unread: number;
+}
 
 export type Person = z.infer<typeof Person>;
 export type Me = z.infer<typeof Me>;

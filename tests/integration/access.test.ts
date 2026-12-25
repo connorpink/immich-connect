@@ -64,6 +64,7 @@ describe('someone who is not in the chat', () => {
       { immichUserIds: [eve.immichId] },
     ],
     'DELETE /conversations/{id}/members/{userId}': () => [{ id: ids.group!, userId: ids.benId! }],
+    'PUT /conversations/{id}/mute': () => [{ id: ids.group! }, { muted: true }],
     'GET /conversations/{id}/messages': () => [{ id: ids.group! }],
     'POST /conversations/{id}/messages': () => [
       { id: ids.group! },

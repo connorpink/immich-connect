@@ -21,6 +21,7 @@ One Node process serves the web app, the JSON API under `/api/v1` and the media 
 | `src/lib/server/media.ts`                      | Who may see or save a shared photo, and how it is fetched    |
 | `src/lib/server/outbox.ts`                     | Photos collected in the Immich app, waiting to be sent       |
 | `src/lib/server/events.ts`                     | Live updates                                                 |
+| `src/lib/server/push.ts`                       | Notifications                                                |
 | `src/lib/server/http.ts`                       | Wrapper for API routes: login check, validation, safe errors |
 | `src/lib/contracts.ts`                         | Request and response shapes                                  |
 | `src/routes/`                                  | Pages and thin API routes                                    |

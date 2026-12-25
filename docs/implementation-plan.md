@@ -2,19 +2,20 @@
 
 ## Milestones
 
-|     | Milestone                           | Accepted when                                                                                                           | State            |
-| --- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ---------------- |
-| 1   | Documentation                       | Research, design and decisions are written down                                                                         | Done             |
-| 2   | Development stack and API tests     | Reset and seed are repeatable; tests confirm link creation, viewing, deletion and the known gaps                        | Done             |
-| 3   | Identity                            | OIDC and password login work; a session revoked in Immich loses access within 60 seconds                                | Done             |
-| 4   | Text messaging                      | Messages persist; non-members are refused                                                                               | Done             |
-| 5   | Photo sharing                       | A recipient sees the photo without partner sharing; outsiders are refused; no key reaches a browser; no media is stored | Done             |
-| 6   | Large libraries                     | Photos can be found by date, person and album; 500 can be sent at once; photos can be chosen in the Immich app          | Done             |
-| 7   | Groups and saving                   | New and removed members see only what they should; a saved original is identical and lands in the recipient's own album | Done             |
-| 8   | First deployment                    | Runs beside a real Immich over HTTPS with Authentik                                                                     | Needs a decision |
-| 9   | Friend requests, replies, reactions |                                                                                                                         | Later            |
-| 10  | Phones                              | Installs on Android and iOS; the phone tests pass in both engines                                                       | Done             |
-| 11  | Galleries, push                     |                                                                                                                         | Later            |
+|     | Milestone                           | Accepted when                                                                                                           | State |
+| --- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ----- |
+| 1   | Documentation                       | Research, design and decisions are written down                                                                         | Done  |
+| 2   | Development stack and API tests     | Reset and seed are repeatable; tests confirm link creation, viewing, deletion and the known gaps                        | Done  |
+| 3   | Identity                            | OIDC and password login work; a session revoked in Immich loses access within 60 seconds                                | Done  |
+| 4   | Text messaging                      | Messages persist; non-members are refused                                                                               | Done  |
+| 5   | Photo sharing                       | A recipient sees the photo without partner sharing; outsiders are refused; no key reaches a browser; no media is stored | Done  |
+| 6   | Large libraries                     | Photos can be found by date, person and album; 500 can be sent at once; photos can be chosen in the Immich app          | Done  |
+| 7   | Groups and saving                   | New and removed members see only what they should; a saved original is identical and lands in the recipient's own album | Done  |
+| 8   | First deployment                    | Runs beside a real Immich over HTTPS with Authentik                                                                     | Done  |
+| 9   | Friend requests, replies, reactions |                                                                                                                         | Later |
+| 10  | Phones                              | Installs on Android and iOS; the phone tests pass in both engines                                                       | Done  |
+| 11  | Notifications                       | They reach only members who have not read the message, reveal no text, and end with the login                           | Done  |
+| 12  | Galleries                           |                                                                                                                         | Later |
 
 ## Before the first deployment
 

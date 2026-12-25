@@ -28,10 +28,10 @@ Connect checks the version while running. With an unsupported one, login and pho
 - Find your photos by date, person or album, or choose them in the Immich app
 - Talk about photos a partner shares with you, or from a shared album, by sending them back to their owner without making a copy
 - Share up to 500 of your own photos or videos per message, and unsend them
-- Install it on a phone like an app
+- Install it on a phone like an app, with notifications and an unread count on its icon
 - Save photos others shared to your own Immich library or album, if the sender allows it
 
-Not there yet: friend requests, replies, reactions, galleries and push notifications.
+Not there yet: friend requests, replies, reactions and galleries.
 
 Connect is **not** end-to-end encrypted. Whoever runs the server can read messages.
 
@@ -136,6 +136,12 @@ Open Connect in the browser and add it to the home screen:
 
 This needs HTTPS. Without a connection, the app opens but shows no chats: messages and photos are never stored on the device.
 
+### Notifications
+
+Tap the bell below the chat list, once on each device. On an iPhone this needs iOS 16.4 or newer, and works only after adding Connect to the home screen. To silence one chat, open it and tap its bell.
+
+A notification says who wrote, or in which group, and nothing else. It travels through the push service of the browser's maker: Apple, Google, Mozilla or Microsoft. They cannot read it, but can see that your server sent something to that device, and when. Connect contacts them only for devices that turned this on, and needs internet access for it.
+
 ## Choosing photos in the Immich app
 
 Turn this on once under **Add photos → From Immich**. Connect then adds a private album called "Send with Connect" to your Immich. Select photos in Immich, add them to that album, and they wait in Connect, latest added first, until you send them. Sending takes them out of the album; nothing is deleted.
@@ -146,16 +152,17 @@ Delete the album to turn this off.
 
 ## Settings
 
-| Variable                      | Meaning                                                                                                   |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `ORIGIN`                      | Public address of Connect, such as `https://connect.example.com`                                          |
-| `IMMICH_URL`                  | Address at which Connect reaches Immich                                                                   |
-| `DATABASE_URL`                | PostgreSQL database for Connect. Never use Immich's own                                                   |
-| `CONNECT_ENCRYPTION_KEY`      | 32 random bytes: `openssl rand -base64 32`. Changing it logs everyone out and breaks shared photos        |
-| `PASSWORD_LOGIN`              | `false` allows OIDC only. Default `true`                                                                  |
-| `LOGIN_ATTEMPTS_PER_MINUTE`   | Per client address. Default 10                                                                            |
-| `LOG_LEVEL`                   | `debug`, `info`, `warn` or `error`. Default `info`                                                        |
-| `ADDRESS_HEADER`, `XFF_DEPTH` | Behind a reverse proxy: where to find the client's address. Without it all visitors share one login limit |
+| Variable                      | Meaning                                                                                                                      |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `ORIGIN`                      | Public address of Connect, such as `https://connect.example.com`                                                             |
+| `IMMICH_URL`                  | Address at which Connect reaches Immich                                                                                      |
+| `DATABASE_URL`                | PostgreSQL database for Connect. Never use Immich's own                                                                      |
+| `CONNECT_ENCRYPTION_KEY`      | 32 random bytes: `openssl rand -base64 32`. Changing it logs everyone out and breaks shared photos                           |
+| `PASSWORD_LOGIN`              | `false` allows OIDC only. Default `true`                                                                                     |
+| `LOGIN_ATTEMPTS_PER_MINUTE`   | Per client address. Default 10                                                                                               |
+| `LOG_LEVEL`                   | `debug`, `info`, `warn` or `error`. Default `info`                                                                           |
+| `PUSH_HOSTS`                  | Push services that notifications may be sent to, separated by commas. Default: those of Apple, Google, Mozilla and Microsoft |
+| `ADDRESS_HEADER`, `XFF_DEPTH` | Behind a reverse proxy: where to find the client's address. Without it all visitors share one login limit                    |
 
 For OIDC, add `<ORIGIN>/auth/oidc/callback` to the redirect addresses of Immich's provider.
 

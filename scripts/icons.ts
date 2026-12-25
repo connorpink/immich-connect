@@ -25,6 +25,8 @@ for (const [name, size, drawing] of [
   ['icon-512', 512, svg],
   ['icon-maskable-512', 512, filled(0.8)],
   ['apple-touch-icon', 180, filled(0.94)],
+  // Android shows only the outline of this one, in the status bar.
+  ['badge-96', 96, svg.replace(/<rect[^>]*>/, '').replaceAll(/fill="#\w+"/g, 'fill="#fff"')],
 ] as const) {
   const page = await browser.newPage({ viewport: { width: size, height: size } });
   await page.setContent(

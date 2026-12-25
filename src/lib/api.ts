@@ -68,6 +68,12 @@ export const api = {
   send: (id: string, message: c.SendMessageRequest) =>
     read(c.Message, `/conversations/${id}/messages`, post(message)),
   markRead: (id: string, seq: number) => request(`/conversations/${id}/read`, post({ seq })),
+  mute: (id: string, muted: boolean) =>
+    request(`/conversations/${id}/mute`, { ...post({ muted }), method: 'PUT' }),
+  pushKey: async () => (await read(c.PushKey, '/push/key')).publicKey,
+  subscribePush: (subscription: PushSubscriptionJSON) =>
+    request('/push/subscription', { ...post(subscription), method: 'PUT' }),
+  unsubscribePush: () => request('/push/subscription', { method: 'DELETE' }),
   unsend: (id: string) => request(`/messages/${id}`, { method: 'DELETE' }),
   messagePhotos: (id: string, after?: number) =>
     read(c.MessagePhotoPage, `/messages/${id}/photos${query({ after })}`),

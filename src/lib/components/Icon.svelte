@@ -16,6 +16,8 @@ One of the icons drawn in this file. Always decorative: the button around it car
       'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19c0-3 3-5 6-5s6 2 6 5M16 5.5a3 3 0 0 1 0 5.5M18 14.5c2 .7 3 2.3 3 4.5',
     trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
     play: 'M8 5l11 7-11 7z',
+    bell: 'M6 17V11a6 6 0 0 1 12 0v6l1.5 1.5h-15zM10 21h4',
+    'bell-off': 'M6 17V11a6 6 0 0 1 12 0v6l1.5 1.5h-15zM10 21h4M4 4l16 16',
     check: 'M5 12l5 5 9-10',
   };
   export type IconName = keyof typeof paths;

@@ -21,6 +21,7 @@ import {
 } from './media.ts';
 import { lockConversation, memberIds, requireMember } from './membership.ts';
 import { removeFromOutbox } from './outbox.ts';
+import { notifyLater } from './push.ts';
 
 const PAGE_SIZE = 50;
 const GALLERY_PAGE_SIZE = 100;
@@ -227,6 +228,7 @@ export async function sendMessage(
     if (winner) return winner;
     throw error;
   }
+  notifyLater(db, messageId);
   if (assets.length) await removeFromOutbox(db, viewer, input.assetIds);
   await publish(db, await memberIds(db, conversationId), { type: 'message', conversationId });
   return (await loadMessages(db, [messageId]))[0]!;

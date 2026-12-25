@@ -6,14 +6,16 @@ The frame of all signed-in pages: the chat list and the live connection.
   import { setContext, untrack } from 'svelte';
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
-  import { api } from '#lib/api.ts';
+  import { api, errorText } from '#lib/api.ts';
   import { Chat } from '#lib/chat.svelte.ts';
   import Avatar from '#lib/components/Avatar.svelte';
   import Icon from '#lib/components/Icon.svelte';
   import InstallHint from '#lib/components/InstallHint.svelte';
+  import NotificationHint from '#lib/components/NotificationHint.svelte';
   import PeoplePicker from '#lib/components/PeoplePicker.svelte';
   import type { Conversation } from '#lib/contracts.ts';
   import { dayLabel, noticeText, timeOfDay } from '#lib/format.ts';
+  import { notifications } from '#lib/notifications.svelte.ts';
   import { followKeyboard } from '#lib/viewport.ts';
 
   let { data, children } = $props();
@@ -24,6 +26,36 @@ The frame of all signed-in pages: the chat list and the live connection.
 
   $effect(() => chat.connect());
   $effect(() => followKeyboard());
+
+  let notificationError = $state('');
+  /** Runs a change to the notifications and shows what went wrong. */
+  async function change(action: Promise<unknown>) {
+    notificationError = '';
+    try {
+      await action;
+    } catch (cause) {
+      notificationError = errorText(cause);
+    }
+  }
+  $effect(() => {
+    void change(untrack(() => notifications.start()));
+  });
+  const toNotify = $derived(
+    chat.conversations.reduce((sum, c) => sum + (c.muted ? 0 : c.unreadCount), 0),
+  );
+  $effect(() => {
+    if (chat.loaded) notifications.showCount(toNotify);
+  });
+  // A tapped notification, passed on by the service worker.
+  $effect(() => {
+    const workers = navigator.serviceWorker;
+    if (!workers) return;
+    const open = ({ data }: MessageEvent) => {
+      if (typeof data?.open === 'string' && data.open.startsWith('/c/')) void goto(data.open);
+    };
+    workers.addEventListener('message', open);
+    return () => workers.removeEventListener('message', open);
+  });
 
   // The open chat is gone: this person left the group or was removed from it.
   $effect(() => {
@@ -50,6 +82,8 @@ The frame of all signed-in pages: the chat list and the live connection.
   }
 
   async function logout() {
+    // The server stops sending on its own, so a slow push service must not delay this.
+    void notifications.forget().catch(() => {});
     await api.logout().catch(() => {});
     await goto('/login');
   }
@@ -58,7 +92,8 @@ The frame of all signed-in pages: the chat list and the live connection.
 <svelte:head><title>{unread ? `(${unread}) ` : ''}Immich Connect</title></svelte:head>
 
 <div class={['app', { reading: page.params.id }]}>
-  <aside>
+  <!-- Without an open chat, the list is the main thing on the page: on a phone, the only one. -->
+  <section class="list" role={page.params.id ? 'complementary' : 'main'}>
     <header>
       <h1>Chats</h1>
       <button class="icon-button" aria-label="New chat" onclick={() => (picking = true)}>
@@ -93,6 +128,11 @@ The frame of all signed-in pages: the chat list and the live connection.
               <span class={['preview', { unread: conversation.unreadCount }]}>
                 {summary(conversation)}
               </span>
+              {#if conversation.muted}
+                <span class="muted" role="img" aria-label="Muted">
+                  <Icon name="bell-off" size={16} />
+                </span>
+              {/if}
               {#if conversation.unreadCount}
                 <span class="count" aria-label="{conversation.unreadCount} unread">
                   {conversation.unreadCount}
@@ -110,15 +150,31 @@ The frame of all signed-in pages: the chat list and the live connection.
       {/if}
     </nav>
     <InstallHint />
+    <NotificationHint onturnon={() => change(notifications.turnOn())} />
+    {#if notificationError}<p class="error note" role="alert">{notificationError}</p>{/if}
     <footer>
       <span>{chat.me.name}</span>
       {#if !chat.online}<span class="muted" role="status">Reconnecting…</span>{/if}
+      {#if notifications.state === 'blocked'}
+        <small class="muted">Notifications are blocked in this device’s settings</small>
+      {:else if notifications.state !== 'unsupported'}
+        <button
+          class="icon-button bell"
+          aria-label="Notifications on this device"
+          aria-pressed={notifications.state === 'on'}
+          disabled={notifications.busy}
+          onclick={() =>
+            change(notifications.state === 'on' ? notifications.turnOff() : notifications.turnOn())}
+        >
+          <Icon name={notifications.state === 'on' ? 'bell' : 'bell-off'} />
+        </button>
+      {/if}
       <button class="icon-button" aria-label="Log out" onclick={logout}>
         <Icon name="logout" />
       </button>
     </footer>
-  </aside>
-  <main>{@render children()}</main>
+  </section>
+  <section class="content" role={page.params.id ? 'main' : undefined}>{@render children()}</section>
 </div>
 
 {#if picking}<PeoplePicker onclose={() => (picking = false)} />{/if}
@@ -129,7 +185,7 @@ The frame of all signed-in pages: the chat list and the live connection.
     display: grid;
     grid-template-columns: 320px minmax(0, 1fr);
   }
-  aside {
+  .list {
     display: flex;
     flex-direction: column;
     min-height: 0;
@@ -147,6 +203,23 @@ The frame of all signed-in pages: the chat list and the live connection.
   footer {
     padding-bottom: max(10px, var(--safe-bottom));
     border-top: 1px solid var(--line);
+  }
+  footer > span:first-child {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  footer small {
+    flex: 0 1 auto;
+  }
+  .bell[aria-pressed='true'] {
+    color: var(--accent);
+  }
+  .note {
+    padding: 4px 18px;
+    font-size: 0.92rem;
   }
   h1 {
     font-size: 1.3rem;
@@ -223,7 +296,7 @@ The frame of all signed-in pages: the chat list and the live connection.
     gap: 14px;
     padding: 48px 16px;
   }
-  main {
+  .content {
     min-width: 0;
     min-height: 0;
   }
@@ -232,8 +305,8 @@ The frame of all signed-in pages: the chat list and the live connection.
       /* Not just 1fr: that grows with the longest message in the list. */
       grid-template-columns: minmax(0, 1fr);
     }
-    .app:not(.reading) main,
-    .app.reading aside {
+    .app:not(.reading) .content,
+    .app.reading .list {
       display: none;
     }
   }
