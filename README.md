@@ -9,6 +9,7 @@ A self-hosted companion app for [Immich](https://immich.app). People on the same
 - Sign in through Immich's own OIDC provider (such as Authentik), or with an Immich email and password
 - Find the people Immich lets you see, and chat one to one or in groups of up to 50, with live updates, unread counts and read receipts
 - Find your photos by date, person or album, or choose them in the Immich app
+- Talk about photos a partner shares with you, or from a shared album, by sending them back to their owner without making a copy
 - Share up to 500 of your own photos or videos per message, and unsend them
 - Save photos others shared to your own Immich library or album, if the sender allows it
 

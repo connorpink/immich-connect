@@ -9,7 +9,7 @@ Connect is **not** end-to-end encrypted. The server's operator can read messages
 | Reading other people's chats | One membership check used by every operation. Outsiders get the same "not found" as for a chat that does not exist                                  |
 | Guessed photo IDs            | Photos open by Connect's own ID and only for members. Immich IDs do not work there                                                                  |
 | Impersonation                | The sender comes from the session, never from the request                                                                                           |
-| Sharing someone else's photo | Immich must confirm that the sender owns it, even if partner sharing lets them see it                                                               |
+| Sharing someone else's photo | Immich must confirm that the sender owns it. The one exception: a photo may be sent back to its owner in a direct chat                              |
 | Late arrivals in a group     | New members, and people who return, see only what is sent after they join                                                                           |
 | Unwanted copies              | Originals are available only if the sender allowed saving for that message. Otherwise the link itself refuses them                                  |
 | Stolen database              | Immich tokens and link keys are encrypted (AES-256-GCM) with a key kept outside it. Cookies are stored as hashes. Message text is **not** encrypted |
@@ -31,6 +31,10 @@ Connect changes a user's Immich library only in these ways:
 - If the user turns it on, it creates the "Send with Connect" album and takes sent photos out of it.
 - When the user saves a photo, it uploads a copy, and can create an album or add to one the user owns.
 
+## Photos of a partner or from a shared album
+
+These can be sent only to the person who owns them, in a direct chat. Both people can already see such a photo in Immich, so Connect creates no share link and opens it with each viewer's own Immich session. Immich then decides every time. Groups are excluded, even with only the owner in them.
+
 ## When access ends
 
 | Event                                                      | Effect                                                                            |
@@ -40,6 +44,7 @@ Connect changes a user's Immich library only in these ways:
 | Message unsent                                             | At once. The Immich link is deleted too. Copies that recipients saved stay theirs |
 | Removed from a group, or left it                           | At once. When the last member leaves, all links of the group are deleted          |
 | Link deleted in Immich                                     | At once                                                                           |
+| Partner sharing ended, or left the shared album            | At once, for photos sent back to their owner. The owner still sees them           |
 | Photo locked, or its owner deleted                         | Within about 30 seconds of someone opening it                                     |
 
 Browsers may keep a photo they already showed for up to 5 minutes.

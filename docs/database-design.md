@@ -2,16 +2,16 @@
 
 Connect has its own PostgreSQL database and never touches Immich's. Migrations are in `src/lib/server/db/migrations.ts` and run at startup.
 
-| Table                  | Holds                                                                                                                            |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `users`                | Connect's own user ID, the last known name, and the ID of the "Send with Connect" album                                          |
-| `identities`           | Links a user to an external account. Only `immich` for now                                                                       |
-| `sessions`             | Hash of the browser cookie, encrypted Immich token, expiry                                                                       |
-| `conversations`        | One row per chat, direct or group. `direct_key` allows one direct chat per pair. Groups have an owner and an optional `title`    |
-| `conversation_members` | Who is in a chat, how far they have read, and `joined_seq`: they see only later messages                                         |
-| `messages`             | Text, sender, order (`seq`), unsent time, whether recipients may save the photos, and `notice` for lines such as "Ann added Ben" |
-| `message_assets`       | References to Immich photos: ID, owner, kind and size. `removed_at` is set when the owner locks the photo                        |
-| `media_grants`         | The share link behind a message: its ID, encrypted key and state                                                                 |
+| Table                  | Holds                                                                                                                                                                                      |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `users`                | Connect's own user ID, the last known name, and the ID of the "Send with Connect" album                                                                                                    |
+| `identities`           | Links a user to an external account. Only `immich` for now                                                                                                                                 |
+| `sessions`             | Hash of the browser cookie, encrypted Immich token, expiry                                                                                                                                 |
+| `conversations`        | One row per chat, direct or group. `direct_key` allows one direct chat per pair. Groups have an owner and an optional `title`                                                              |
+| `conversation_members` | Who is in a chat, how far they have read, and `joined_seq`: they see only later messages                                                                                                   |
+| `messages`             | Text, sender, order (`seq`), unsent time, whether recipients may save the photos, and `notice` for lines such as "Ann added Ben"                                                           |
+| `message_assets`       | References to Immich photos: ID, owner, kind and size. When the owner is not the sender, it was sent back to its owner and has no link. `removed_at` is set when the owner locks the photo |
+| `media_grants`         | The share link behind a message's own photos: its ID, encrypted key and state                                                                                                              |
 
 ## Choices
 
