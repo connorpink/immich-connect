@@ -1,0 +1,235 @@
+import { getConfig } from './config.ts';
+import { open, seal } from './crypto.ts';
+import type { Db } from './db/index.ts';
+import { AppError, notFound } from './errors.ts';
+import { ExpiringMap } from './expiring-map.ts';
+import { findImmichToken, type Viewer } from './identity.ts';
+import {
+  getImmich,
+  ImmichError,
+  type ImmichAsset,
+  type MediaCredential,
+  type MediaVariant,
+} from './immich/index.ts';
+import { describeError, log } from './log.ts';
+
+/**
+ * How a recipient gets to see a photo. Share links are the only strategy today; the interface exists
+ * so that native Immich sharing could replace them without touching conversations. See ADR 0003.
+ */
+export interface MediaAccessStrategy {
+  readonly name: 'shared-link';
+  grant(sender: Viewer, assetIds: string[]): Promise<{ externalId: string; secret: string }>;
+  revoke(ownerToken: string, externalId: string): Promise<void>;
+  credential(secret: string): MediaCredential;
+}
+
+export const sharedLinks: MediaAccessStrategy = {
+  name: 'shared-link',
+  async grant(sender, assetIds) {
+    const { id, key } = await (await getImmich()).createShare(sender.immichToken, assetIds);
+    return { externalId: id, secret: key };
+  },
+  async revoke(ownerToken, externalId) {
+    await (await getImmich()).deleteShare(ownerToken, externalId);
+  },
+  credential: (secret) => ({ type: 'share', key: secret }),
+};
+
+const strategies = { 'shared-link': sharedLinks };
+
+export const sealSecret = (messageId: string, secret: string) =>
+  seal(getConfig().CONNECT_ENCRYPTION_KEY, 'share-key', messageId, secret);
+
+const CHECKS_AT_ONCE = 10;
+
+/** Senders may only share photos they own, although Immich itself would allow more. */
+export async function requireOwnAssets(sender: Viewer, assetIds: string[]): Promise<ImmichAsset[]> {
+  const immich = await getImmich();
+  const checked: ImmichAsset[] = [];
+  for (let start = 0; start < assetIds.length; start += CHECKS_AT_ONCE) {
+    const batch = assetIds.slice(start, start + CHECKS_AT_ONCE);
+    const assets = await Promise.all(batch.map((id) => immich.getAsset(sender.immichToken, id)));
+    for (const asset of assets) {
+      if (!asset || asset.ownerId !== sender.immichUserId || !asset.shareable)
+        throw new AppError('invalid_request', 'You can only share your own photos and videos');
+      checked.push(asset);
+    }
+  }
+  return checked;
+}
+
+const CHECK_MS = 30_000;
+const activeOwners = new ExpiringMap<boolean>(CHECK_MS);
+const checkedShares = new ExpiringMap<Promise<string[]>>(CHECK_MS);
+const unavailable = () => new AppError('photo_unavailable', 'This photo is no longer shared');
+
+/** Streams a photo from a message. The viewer must be a member of its conversation. */
+export async function openMessagePhoto(
+  db: Db,
+  viewer: Viewer,
+  photoId: string,
+  variant: MediaVariant,
+  range: string | null,
+): Promise<Response> {
+  const photo = await db
+    .selectFrom('message_assets as photo')
+    .innerJoin('messages', 'messages.id', 'photo.message_id')
+    .innerJoin('conversation_members as member', (join) =>
+      join
+        .onRef('member.conversation_id', '=', 'messages.conversation_id')
+        .on('member.user_id', '=', viewer.userId),
+    )
+    .innerJoin('media_grants as grant', 'grant.message_id', 'messages.id')
+    .innerJoin('identities', 'identities.user_id', 'photo.owner_id')
+    .select([
+      'photo.message_id',
+      'photo.immich_asset_id',
+      'photo.owner_id',
+      'photo.kind',
+      'photo.removed_at',
+      'grant.strategy',
+      'grant.external_id',
+      'grant.secret',
+      'grant.status',
+      'messages.deleted_at',
+      'identities.external_id as owner_immich_id',
+    ])
+    .where('photo.id', '=', photoId)
+    .executeTakeFirst();
+  if (!photo) throw notFound('Photo');
+  if (photo.deleted_at || photo.removed_at || photo.status !== 'active' || !photo.secret)
+    throw unavailable();
+  if (variant === 'video' && photo.kind !== 'video') throw notFound('Video');
+
+  // Two cases in which an Immich share link keeps working although it should not.
+  if (!(await isOwnerActive(viewer, photo.owner_immich_id))) throw unavailable();
+  const locked = await removeLockedPhotos(db, photo.owner_id, photo.message_id, photo.external_id);
+  if (locked.includes(photo.immich_asset_id)) throw unavailable();
+
+  const secret = open(
+    getConfig().CONNECT_ENCRYPTION_KEY,
+    'share-key',
+    photo.message_id,
+    photo.secret,
+  );
+  try {
+    return await (
+      await getImmich()
+    ).openMedia(
+      strategies[photo.strategy].credential(secret),
+      photo.immich_asset_id,
+      variant,
+      range,
+    );
+  } catch (error) {
+    // The link was deleted in Immich, or the photo is in the trash.
+    if (error instanceof ImmichError && error.reason !== 'unavailable') throw unavailable();
+    throw error;
+  }
+}
+
+async function isOwnerActive(viewer: Viewer, ownerImmichId: string): Promise<boolean> {
+  if (ownerImmichId === viewer.immichUserId) return true;
+  const known = activeOwners.get(ownerImmichId);
+  if (known !== undefined) return known;
+  const active = await (await getImmich()).isUserActive(viewer.immichToken, ownerImmichId);
+  activeOwners.set(ownerImmichId, active);
+  return active;
+}
+
+/**
+ * Stops sharing photos of this message that their owner has moved to the locked folder. Returns the
+ * ones found. One request covers the whole message, however many photos are being viewed.
+ *
+ * If the owner has no live Connect session this cannot be checked, and the photos stay available
+ * until they log in again (documented in docs/security.md).
+ */
+async function removeLockedPhotos(
+  db: Db,
+  ownerId: string,
+  messageId: string,
+  shareId: string,
+): Promise<string[]> {
+  const recent = checkedShares.get(messageId);
+  if (recent) return recent;
+  const check = (async () => {
+    const token = await findImmichToken(db, ownerId);
+    if (!token) return [];
+    const immich = await getImmich();
+    let locked: string[];
+    try {
+      locked = await immich.listLockedInShare(token, shareId);
+    } catch (error) {
+      if (error instanceof ImmichError && error.reason === 'unauthorized') return [];
+      throw error;
+    }
+    if (locked.length === 0) return [];
+    await db
+      .updateTable('message_assets')
+      .set({ removed_at: new Date() })
+      .where('message_id', '=', messageId)
+      .where('immich_asset_id', 'in', locked)
+      .execute();
+    try {
+      await immich.removeFromShare(token, shareId, locked);
+    } catch (error) {
+      log.warn('locked photo is still in its share link', { reason: describeError(error) });
+    }
+    return locked;
+  })();
+  checkedShares.set(messageId, check);
+  check.catch(() => checkedShares.delete(messageId));
+  return check;
+}
+
+/**
+ * Stops access at once, then deletes the link in Immich. If that has to wait (the owner is logged
+ * out, or Immich is down), it is retried at the owner's next login.
+ */
+export async function revokeMessageMedia(db: Db, messageId: string) {
+  const grant = await db
+    .updateTable('media_grants')
+    .set({ status: 'revoke_pending', secret: null })
+    .where('message_id', '=', messageId)
+    .where('status', '=', 'active')
+    .returning('owner_id')
+    .executeTakeFirst();
+  if (!grant) return;
+  const token = await findImmichToken(db, grant.owner_id);
+  if (token) await finishRevocations(db, grant.owner_id, token);
+}
+
+export async function finishRevocations(db: Db, ownerId: string, ownerToken: string) {
+  const pending = await db
+    .selectFrom('media_grants')
+    .select(['message_id', 'strategy', 'external_id'])
+    .where('owner_id', '=', ownerId)
+    .where('status', '=', 'revoke_pending')
+    .execute();
+  for (const grant of pending) {
+    try {
+      await strategies[grant.strategy].revoke(ownerToken, grant.external_id);
+      await db
+        .updateTable('media_grants')
+        .set({ status: 'revoked' })
+        .where('message_id', '=', grant.message_id)
+        .execute();
+    } catch (error) {
+      log.warn('share link not deleted yet', { reason: describeError(error) });
+      return;
+    }
+  }
+}
+
+/** At login, notices photos that were locked while their owner had no Connect session. */
+export async function recheckSharedPhotos(db: Db, ownerId: string) {
+  const grants = await db
+    .selectFrom('media_grants')
+    .select(['message_id', 'external_id'])
+    .where('owner_id', '=', ownerId)
+    .where('status', '=', 'active')
+    .execute();
+  for (const grant of grants)
+    await removeLockedPhotos(db, ownerId, grant.message_id, grant.external_id);
+}

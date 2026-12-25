@@ -1,0 +1,30 @@
+import { getConfig } from './config.ts';
+import { AppError } from './errors.ts';
+import { ExpiringMap } from './expiring-map.ts';
+
+/** Fixed window, kept in memory. With several app instances, each one counts for itself. */
+export class RateLimiter {
+  private readonly windows: ExpiringMap<{ count: number }>;
+
+  constructor(
+    private readonly limit: number,
+    windowMs: number,
+    now?: () => number,
+  ) {
+    this.windows = new ExpiringMap(windowMs, 10_000, now);
+  }
+
+  check(key: string) {
+    let window = this.windows.get(key);
+    if (!window) this.windows.set(key, (window = { count: 0 }));
+    if (++window.count > this.limit)
+      throw new AppError('rate_limited', 'Too many attempts. Wait a minute and try again.');
+  }
+}
+
+let logins: RateLimiter | undefined;
+export const loginLimiter = {
+  check: (key: string) =>
+    (logins ??= new RateLimiter(getConfig().LOGIN_ATTEMPTS_PER_MINUTE, 60_000)).check(key),
+};
+export const sendLimiter = new RateLimiter(60, 60_000);

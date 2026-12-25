@@ -1,0 +1,117 @@
+/**
+ * Everything Connect needs from Immich, in Connect's own terms. The rest of the app depends on this
+ * file only, so an Immich API change is fixed inside one adapter. See docs/adr/0002.
+ */
+export interface ImmichUser {
+  id: string;
+  name: string;
+}
+
+export interface ImmichSession {
+  token: string;
+  user: ImmichUser;
+}
+
+export interface ImmichAsset {
+  id: string;
+  ownerId: string;
+  kind: 'image' | 'video';
+  width: number | null;
+  height: number | null;
+  durationMs: number | null;
+  takenAt: string;
+  /** False for locked, hidden or trashed assets. */
+  shareable: boolean;
+}
+
+/** Narrows a photo list. Without any of these it covers the whole library. */
+export interface AssetFilter {
+  albumId?: string;
+  personId?: string;
+  /** Only photos taken before this moment. */
+  before?: string;
+}
+
+export interface ImmichAlbum {
+  id: string;
+  name: string;
+  count: number;
+  coverId: string | null;
+  shared: boolean;
+}
+
+/** Someone recognized in photos, not a user account. */
+export interface ImmichPerson {
+  id: string;
+  name: string;
+}
+
+export interface LoginOptions {
+  password: boolean;
+  oidc: { enabled: boolean; buttonText: string };
+}
+
+export type MediaCredential = { type: 'session'; token: string } | { type: 'share'; key: string };
+export type MediaVariant = 'thumbnail' | 'preview' | 'video';
+
+export interface ImmichGateway {
+  readonly supports: { major: number };
+  loginOptions(): Promise<LoginOptions>;
+  loginWithPassword(email: string, password: string): Promise<ImmichSession>;
+  startOidc(input: { redirectUri: string; state: string; codeChallenge: string }): Promise<string>;
+  finishOidc(input: {
+    callbackUrl: string;
+    state: string;
+    codeVerifier: string;
+  }): Promise<ImmichSession>;
+  logout(token: string): Promise<void>;
+  getMe(token: string): Promise<ImmichUser>;
+  /** Only the users Immich's privacy setting lets this user see. */
+  listVisibleUsers(token: string): Promise<ImmichUser[]>;
+  /** For people already in a conversation. Ignores Immich's privacy setting: never for discovery. */
+  isUserActive(token: string, userId: string): Promise<boolean>;
+  /** Newest first. A page can hold fewer than `limit` items even when more follow. */
+  listMyAssets(
+    token: string,
+    page: { ownerId: string; cursor?: string; limit: number } & AssetFilter,
+  ): Promise<{
+    assets: ImmichAsset[];
+    nextCursor: string | null;
+    /** How many photos of other people were left out of this page. */
+    skipped: number;
+  }>;
+  listAlbums(token: string): Promise<ImmichAlbum[]>;
+  /** Uses an existing album of this user with the same name, if there is one. */
+  createAlbum(token: string, name: string, description: string): Promise<string>;
+  /** The photos themselves stay in the library. */
+  removeFromAlbum(token: string, albumId: string, assetIds: string[]): Promise<void>;
+  listPeople(token: string): Promise<ImmichPerson[]>;
+  openPersonThumbnail(token: string, personId: string): Promise<Response>;
+  /** Null when the asset does not exist or this user may not see it. */
+  getAsset(token: string, assetId: string): Promise<ImmichAsset | null>;
+  createShare(token: string, assetIds: string[]): Promise<{ id: string; key: string }>;
+  /** Photos of this share that their owner has since locked. Empty when the share is gone. */
+  listLockedInShare(token: string, shareId: string): Promise<string[]>;
+  removeFromShare(token: string, shareId: string, assetIds: string[]): Promise<void>;
+  /** Succeeds when the share is already gone. */
+  deleteShare(token: string, shareId: string): Promise<void>;
+  openMedia(
+    credential: MediaCredential,
+    assetId: string,
+    variant: MediaVariant,
+    range?: string | null,
+  ): Promise<Response>;
+  openAvatar(token: string, userId: string): Promise<Response>;
+}
+
+export class ImmichError extends Error {
+  override name = 'ImmichError';
+  constructor(
+    /** unauthorized: credential refused. rejected: request refused. unavailable: try again later. */
+    readonly reason: 'unauthorized' | 'rejected' | 'unavailable',
+    message: string,
+    readonly status?: number,
+  ) {
+    super(message);
+  }
+}

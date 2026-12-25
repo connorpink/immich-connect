@@ -1,0 +1,49 @@
+import { z } from 'zod';
+
+/** Only the fields Connect reads. Anything else in Immich's responses may change freely. */
+export const user = z.object({
+  id: z.uuid(),
+  name: z.string().nullable(),
+  profileImagePath: z.string().nullable(),
+});
+
+export const login = z.object({ accessToken: z.string().min(1) });
+
+export const asset = z.object({
+  id: z.uuid(),
+  ownerId: z.uuid(),
+  type: z.string(),
+  width: z.number().nullable(),
+  height: z.number().nullable(),
+  duration: z.number().nullable(),
+  fileCreatedAt: z.string(),
+  isTrashed: z.boolean(),
+  visibility: z.string(),
+});
+
+export const assetPage = z.object({
+  assets: z.object({ items: z.array(asset), nextCursor: z.string().nullable() }),
+});
+
+export const album = z.object({
+  id: z.uuid(),
+  albumName: z.string(),
+  assetCount: z.number(),
+  albumThumbnailAssetId: z.uuid().nullable(),
+  shared: z.boolean(),
+});
+
+export const people = z.object({
+  people: z.array(z.object({ id: z.uuid(), name: z.string().nullable() })),
+});
+
+export const share = z.object({ id: z.uuid(), key: z.string().min(1) });
+export const shareAssets = z.object({
+  assets: z.array(z.object({ id: z.uuid(), visibility: z.string() })),
+});
+export const oidcStart = z.object({ url: z.url() });
+
+export const publicConfig = z.object({
+  oauth: z.object({ enabled: z.boolean(), buttonText: z.string() }),
+  passwordLogin: z.object({ enabled: z.boolean() }),
+});
