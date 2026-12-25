@@ -1,3 +1,7 @@
+<!--
+@component
+The frame of all signed-in pages: the chat list and the live connection.
+-->
 <script lang="ts">
   import { setContext, untrack } from 'svelte';
   import { page } from '$app/state';
@@ -60,8 +64,9 @@
     </header>
     {#if chat.outbox?.photos.length && !page.params.id}
       <p class="waiting">
-        {chat.outbox.photos.length}{chat.outbox.hasMore ? '+' : ''} photos waiting from Immich. Open a
-        chat to send them.
+        {chat.outbox.photos.length}{chat.outbox.hasMore ? '+' : ''}
+        {chat.outbox.photos.length === 1 ? 'photo' : 'photos'} waiting from Immich. Open a chat to send
+        {chat.outbox.photos.length === 1 ? 'it' : 'them'}.
       </p>
     {/if}
     <nav aria-label="Chats">

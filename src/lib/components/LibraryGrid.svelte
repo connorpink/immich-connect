@@ -1,7 +1,13 @@
+<!--
+@component
+A grid of photos to choose from. Loads pages of the library, or shows exactly `items`. Photos that
+cannot be sent in this chat are dimmed.
+-->
 <script lang="ts">
   import { api, errorText, type LibraryFilter } from '../api.ts';
   import { MAX_PHOTOS_PER_MESSAGE, type LibraryPhoto } from '../contracts.ts';
   import { duration } from '../format.ts';
+  import { isSendable } from '../sendable.ts';
   import { whenVisible } from '../when-visible.ts';
 
   let {
@@ -32,7 +38,7 @@
   const order = $derived(new Map(chosen.map((photo, index) => [photo.id, index + 1])));
   const full = $derived(chosen.length >= MAX_PHOTOS_PER_MESSAGE);
 
-  const sendable = (photo: LibraryPhoto) => photo.own || photo.ownerId === otherId;
+  const sendable = (photo: LibraryPhoto) => isSendable(photo, otherId);
 
   async function loadMore() {
     if (loading || cursor === null) return;
@@ -56,7 +62,7 @@
 
   async function chooseAll() {
     if (items) {
-      const added = items.filter((photo) => !order.has(photo.id));
+      const added = items.filter((photo) => sendable(photo) && !order.has(photo.id));
       chosen = [...chosen, ...added].slice(0, MAX_PHOTOS_PER_MESSAGE);
       return;
     }

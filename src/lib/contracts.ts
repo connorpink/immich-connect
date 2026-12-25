@@ -14,6 +14,7 @@ export const Person = z.object({
   name: z.string(),
 });
 
+/** The logged-in user. This ID is Connect's own, not the one in Immich. */
 export const Me = z.object({ id: z.uuid(), name: z.string() });
 
 export const LoginRequest = z.object({
@@ -21,6 +22,7 @@ export const LoginRequest = z.object({
   password: z.string().min(1).max(1024),
 });
 
+/** A photo or video inside a message. */
 export const MessagePhoto = z.object({
   /** Connect's own ID. The Immich asset ID is not given to recipients. */
   id: z.uuid(),
@@ -32,6 +34,7 @@ export const MessagePhoto = z.object({
   durationMs: z.number().nullable(),
 });
 
+/** One message, or a line about a change to the group (see `notice`). */
 export const Message = z.object({
   id: z.uuid(),
   seq: z.number(),
@@ -54,6 +57,7 @@ export const Message = z.object({
   unsent: z.boolean(),
 });
 
+/** Someone in a conversation. `id` is Connect's own user ID. */
 export const Member = z.object({
   id: z.uuid(),
   immichUserId: z.uuid(),
@@ -61,6 +65,7 @@ export const Member = z.object({
   lastReadSeq: z.number(),
 });
 
+/** A chat, as it appears in the list of the logged-in user. */
 export const Conversation = z.object({
   id: z.uuid(),
   kind: z.enum(['direct', 'group']),
@@ -89,6 +94,7 @@ export const SavePhotoResult = z.object({
   /** already: the library had this file. trashed: it did, but in the trash, where it was left. */
   result: z.enum(['saved', 'already', 'trashed']),
 });
+/** Answer to every request that creates something. */
 export const Created = z.object({ id: z.uuid() });
 
 export const SendMessageRequest = z
@@ -104,6 +110,7 @@ export const SendMessageRequest = z
 
 export const MarkReadRequest = z.object({ seq: z.int().min(0) });
 
+/** A photo to choose from. Only the person who may see it in Immich gets this. */
 export const LibraryPhoto = z.object({
   /** Immich asset ID. */
   id: z.uuid(),
@@ -128,6 +135,7 @@ export const MessagePhotoPage = z.object({
   /** Pass as `after` to get the next page. */
   next: z.number().nullable(),
 });
+/** An Immich album, owned by the user or shared with them. */
 export const Album = z.object({
   id: z.uuid(),
   name: z.string(),
@@ -148,13 +156,12 @@ export const Outbox = z.object({
   ready: z.boolean(),
   albumId: z.uuid().nullable(),
   photos: z.array(LibraryPhoto),
-  /** Photos in the album that belong to someone else. */
-  skipped: z.number(),
   hasMore: z.boolean(),
 });
 export const ClearOutboxRequest = z.object({
   assetIds: z.array(z.uuid()).min(1).max(MAX_PHOTOS_PER_MESSAGE),
 });
+/** The body of every failed request. `message` is safe to show. */
 export const ApiError = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 
 /** Sent over GET /api/v1/events. Carries IDs only; clients then fetch what they may see. */

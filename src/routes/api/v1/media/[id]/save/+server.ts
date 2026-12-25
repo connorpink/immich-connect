@@ -4,6 +4,7 @@ import { authenticated, readBody, reply, uuidParam } from '#lib/server/http.ts';
 import { savePhoto } from '#lib/server/media.ts';
 import { saveLimiter } from '#lib/server/rate-limit.ts';
 
+/** Copies a photo from a message into my own Immich library. */
 export const POST = authenticated(async (event, viewer) => {
   saveLimiter.check(viewer.userId);
   const { albumId } = await readBody(event, SavePhotoRequest);

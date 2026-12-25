@@ -28,7 +28,7 @@ An Immich session token allows everything its user can do. Connect therefore che
 Connect changes a user's Immich library only in these ways:
 
 - It creates and deletes its own share links.
-- If the user turns it on, it creates the "Send with Connect" album and takes sent photos out of it.
+- If the user turns it on, it creates the "Send with Connect" album and takes sent photos out of it. That includes photos of others that the user put there.
 - When the user saves a photo, it uploads a copy, and can create an album or add to one the user owns.
 
 ## Photos of a partner or from a shared album

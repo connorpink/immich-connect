@@ -1,3 +1,7 @@
+<!--
+@component
+One photo or video on the full screen, with keys and buttons to move to the next.
+-->
 <script lang="ts">
   import type { MessagePhoto } from '../contracts.ts';
   import Icon from './Icon.svelte';

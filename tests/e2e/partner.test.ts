@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { raw, sdk } from '../integration/helpers.ts';
+import { createPerson } from '../integration/people.ts';
 import { openChat, signIn } from './helpers.ts';
 
 test("comments on a partner's photo", async ({ browser }) => {
@@ -71,4 +73,43 @@ test('shows a shared album completely', async ({ browser }) => {
   await expect(photos).toHaveCount(1);
   await expect(picker.getByText(/^Dimmed photos/)).toBeHidden();
   expect(problems).toEqual([]);
+});
+
+test("offers a partner's photo from the Immich app only in their chat", async ({ browser }) => {
+  const run = Date.now();
+  const [ann, ben, cat] = await Promise.all([
+    createPerson(`Ann ${run}`, { photos: 1 }),
+    createPerson(`Ben ${run}`),
+    createPerson(`Cat ${run}`),
+  ]);
+  await sdk.createPartner(
+    { partnerCreateDto: { sharedWithId: ben.immichId } },
+    raw(ann.immich.token),
+  );
+  const { albumId } = await ben.client.post('/outbox');
+  await sdk.addAssetsToAlbum(
+    { id: albumId, bulkIdsDto: { ids: ann.photos } },
+    raw(ben.immich.token),
+  );
+
+  const { page, problems } = await signIn(browser, ben.email, 'password');
+  await expect(page.getByText('1 photo waiting from Immich')).toBeVisible();
+  await openChat(page, cat.name);
+  await page.getByRole('button', { name: 'Add photos' }).click();
+  await page.getByRole('tab', { name: 'From Immich' }).click();
+  await expect(page.getByRole('button', { name: /^Photo 1, / })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(page.getByText('1 waiting from Immich')).toBeHidden();
+
+  await openChat(page, ann.name);
+  await expect(page.getByText('1 waiting from Immich')).toBeVisible();
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Message' }).fill('Love this');
+  await page.keyboard.press('Enter');
+  const message = page.getByRole('article').filter({ hasText: 'Love this' });
+  await expect(message.getByText(`${ann.name}’s photo`, { exact: true })).toBeVisible();
+  await expect(page.getByText('1 waiting from Immich')).toBeHidden();
+  expect((await ben.client.json('/outbox')).photos).toEqual([]);
+  expect(problems).toEqual([]);
+  await Promise.all([ann, ben, cat].map((person) => person.remove()));
 });

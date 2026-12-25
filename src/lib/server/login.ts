@@ -6,6 +6,10 @@ import type { ImmichSession } from './immich/index.ts';
 import { describeError, log } from './log.ts';
 import { finishRevocations, recheckSharedPhotos } from './media.ts';
 
+/**
+ * The last step of both ways to log in: creates the session and sets the cookie. Then catches up on
+ * work that had to wait for this user's Immich session.
+ */
 export async function completeLogin(event: RequestEvent, session: ImmichSession) {
   const db = getDb();
   const { cookie, expiresAt, userId } = await createSession(db, session);

@@ -24,6 +24,7 @@ export async function requireMember(
   return member;
 }
 
+/** Everyone in a conversation. Does not check whether the viewer is one of them. */
 export const memberIds = async (db: Db | Transaction<Database>, conversationId: string) =>
   (
     await db

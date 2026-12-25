@@ -5,6 +5,10 @@ import type { Viewer } from './identity.ts';
 import { loadMessages } from './messages.ts';
 import { findPeople } from './people.ts';
 
+/**
+ * Returns the one direct chat of these two people, creating it if needed. `direct_key` is unique,
+ * so two requests at the same moment still end up in the same chat.
+ */
 export async function startDirectConversation(db: Db, viewer: Viewer, immichUserId: string) {
   const [person] = await findPeople(db, viewer, [immichUserId]);
   const otherId = person!.userId;
@@ -32,6 +36,10 @@ export async function startDirectConversation(db: Db, viewer: Viewer, immichUser
   });
 }
 
+/**
+ * Everything for the chat list in a fixed number of queries. Counts and last messages start at the
+ * point where this viewer joined.
+ */
 export async function listConversations(db: Db, viewer: Viewer): Promise<Conversation[]> {
   const conversations = await db
     .selectFrom('conversations')

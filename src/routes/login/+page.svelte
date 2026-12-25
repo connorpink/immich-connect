@@ -1,3 +1,7 @@
+<!--
+@component
+Login with an Immich password or through its OIDC provider, whichever is turned on.
+-->
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { api, errorText } from '#lib/api.ts';

@@ -6,6 +6,7 @@ import { openMessagePhoto } from '#lib/server/media.ts';
 
 const Variant = z.enum(['thumbnail', 'preview', 'video']);
 
+/** Streams a photo or video from a message. `id` is Connect's own; Immich IDs do not work here. */
 export const GET = authenticated(async (event, viewer) => {
   const variant = Variant.safeParse(event.params.variant);
   if (!variant.success) throw notFound('Photo');

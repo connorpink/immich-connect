@@ -1,3 +1,7 @@
+<!--
+@component
+A list of people. Picks one with `onpick`, or collects several in `chosen`.
+-->
 <script lang="ts">
   import { api, errorText } from '../api.ts';
   import type { Person } from '../contracts.ts';

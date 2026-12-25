@@ -1,3 +1,5 @@
+/** Settings from environment variables. They are explained for users in the README. */
+
 import { z } from 'zod';
 
 const httpUrl = z.url({ protocol: /^https?$/ }).transform((value) => value.replace(/\/+$/, ''));
@@ -17,6 +19,7 @@ const schema = z.object({
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
 });
 
+/** The settings after checking, with defaults filled in. */
 export type Config = z.infer<typeof schema>;
 
 let cached: Config | undefined;

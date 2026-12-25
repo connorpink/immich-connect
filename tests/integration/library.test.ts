@@ -114,18 +114,34 @@ it('shows what was added last first, whatever the photo date', async () => {
   await sdk.deleteAlbum({ id: albumId }, as);
 });
 
-it("leaves out other people's photos in a shared album", async () => {
+it("keeps other people's photos for the chat with their owner", async () => {
+  const cat = await createPerson('Cat');
+  const withCat = (await ann.client.post('/conversations', { immichUserId: cat.immichId })).id;
   const { albumId } = await ann.client.post('/outbox');
-  await sdk.addUsersToAlbum(
-    {
-      id: albumId,
-      addUsersDto: { albumUsers: [{ userId: ben.immichId, role: sdk.AlbumUserRole.Editor }] },
-    },
-    raw(ann.immich.token),
-  );
-  await sdk.addAssetsToAlbum(
-    { id: albumId, bulkIdsDto: { ids: ben.photos } },
+  const as = raw(ann.immich.token);
+  await sdk.createPartner(
+    { partnerCreateDto: { sharedWithId: ann.immichId } },
     raw(ben.immich.token),
   );
-  expect(await ann.client.json('/outbox')).toMatchObject({ photos: [], skipped: 1 });
+  // What Ann does in Immich: put a photo of Ben's, and one of hers, into the album.
+  const mixed = [ann.photos[0]!, ben.photos[0]!];
+  await sdk.addAssetsToAlbum({ id: albumId, bulkIdsDto: { ids: mixed } }, as);
+  const { photos } = await ann.client.json('/outbox');
+  expect(ids({ photos }).sort()).toEqual([...mixed].sort());
+  for (const photo of photos) expect(photo.own).toBe(photo.id === ann.photos[0]);
+
+  const refused = await ann.client.code('POST', `/conversations/${withCat}/messages`, {
+    clientId: crypto.randomUUID(),
+    assetIds: ben.photos,
+  });
+  expect(refused).toBe(400);
+  expect((await ann.client.json('/outbox')).photos).toHaveLength(2);
+
+  const message = await send(ann, chat, { body: 'Nice one', assetIds: ben.photos });
+  // It left the album, so this now works through partner sharing alone.
+  expect(ids(await ann.client.json('/outbox'))).toEqual([ann.photos[0]]);
+  for (const person of [ann, ben]) expect(await media(person, message.photos[0].id)).toBe(200);
+  // Ben still has his photo.
+  expect(ids(await ben.client.json('/library'))).toEqual(ben.photos);
+  await cat.remove();
 });

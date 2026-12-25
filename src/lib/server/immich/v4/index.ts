@@ -1,3 +1,5 @@
+/** The adapter for Immich 4. Everything that depends on its API is in this folder. */
+
 import * as sdk from '@immich/sdk';
 import type { z } from 'zod';
 import {
@@ -31,6 +33,7 @@ const toUser = (dto: z.infer<typeof schemas.user>): ImmichUser => ({
   name: dto.name?.trim() || 'Unnamed user',
 });
 
+/** Translates Immich's description of a photo into Connect's. */
 export const toAsset = (dto: z.infer<typeof schemas.asset>): ImmichAsset => ({
   id: dto.id,
   ownerId: dto.ownerId,
@@ -50,6 +53,7 @@ export const toAsset = (dto: z.infer<typeof schemas.asset>): ImmichAsset => ({
 const utc = (time: string) =>
   new Date(/(Z|[+-]\d\d:?\d\d)$/.test(time) ? time : `${time}Z`).toISOString();
 
+/** Sorts failures into the three kinds the rest of the app tells apart. */
 function statusToError(status: number, action: string): ImmichError {
   if (status === 401) return new ImmichError('unauthorized', `${action}: not authorized`, status);
   if (status >= 500 || status === 429)
@@ -72,6 +76,7 @@ async function call<S extends z.ZodType>(
   return result.data;
 }
 
+/** Runs one SDK call and hides SDK errors, whose text can contain addresses and tokens. */
 async function perform<T>(action: string, run: () => Promise<T>): Promise<T> {
   try {
     return await run();
@@ -82,6 +87,7 @@ async function perform<T>(action: string, run: () => Promise<T>): Promise<T> {
   }
 }
 
+/** Creates the adapter. `immichUrl` is without /api. */
 export function createV4Gateway(immichUrl: string): ImmichGateway {
   const baseUrl = `${immichUrl}/api`;
   const send = restrictedFetch(baseUrl);
@@ -99,6 +105,7 @@ export function createV4Gateway(immichUrl: string): ImmichGateway {
     return toUser(await call('get profile', schemas.user, () => sdk.getMyUser(options(token))));
   }
 
+  /** The login answer lacks parts of the profile, so it is read separately. */
   async function toSession(response: z.infer<typeof schemas.login>): Promise<ImmichSession> {
     return { token: response.accessToken, user: await getMe(response.accessToken) };
   }
@@ -222,13 +229,10 @@ export function createV4Gateway(immichUrl: string): ImmichGateway {
         ),
       );
       // The search also covers partners whose photos are shown in this user's timeline.
-      const wanted = assets.items
-        .map(toAsset)
-        .filter((asset) => !ownerId || asset.ownerId === ownerId);
+      const found = assets.items.map(toAsset);
       return {
-        assets: wanted,
+        assets: ownerId ? found.filter((asset) => asset.ownerId === ownerId) : found,
         nextCursor: assets.nextCursor,
-        skipped: assets.items.length - wanted.length,
       };
     },
 

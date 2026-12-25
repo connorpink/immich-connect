@@ -29,6 +29,7 @@ export interface MediaAccessStrategy {
   credential(secret: string): MediaCredential;
 }
 
+/** One Immich share link per message. The key stays on the server. */
 export const sharedLinks: MediaAccessStrategy = {
   name: 'shared-link',
   async grant(sender, assetIds, originals) {
@@ -47,6 +48,7 @@ export const sharedLinks: MediaAccessStrategy = {
 
 const strategies = { 'shared-link': sharedLinks };
 
+/** Encrypts a link key so that it opens only for this message. */
 export const sealSecret = (messageId: string, secret: string) =>
   seal(getConfig().CONNECT_ENCRYPTION_KEY, 'share-key', messageId, secret);
 
@@ -206,6 +208,7 @@ export async function savePhoto(
   return copy.duplicate ? 'already' : 'saved';
 }
 
+/** Share links of deleted users keep working in Immich, so this has to be checked here. */
 async function isOwnerActive(viewer: Viewer, ownerImmichId: string): Promise<boolean> {
   if (ownerImmichId === viewer.immichUserId) return true;
   const known = activeOwners.get(ownerImmichId);
@@ -277,6 +280,10 @@ export async function revokeMessageMedia(db: Db, messageId: string) {
   if (token) await finishRevocations(db, grant.owner_id, token);
 }
 
+/**
+ * Deletes the links of unsent messages that are still in Immich. Stops at the first failure and
+ * tries again at the next login.
+ */
 export async function finishRevocations(db: Db, ownerId: string, ownerToken: string) {
   const pending = await db
     .selectFrom('media_grants')

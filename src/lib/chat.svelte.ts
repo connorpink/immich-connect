@@ -26,10 +26,12 @@ export class Chat {
     this.outbox = await api.outbox();
   }
 
+  /** Everyone in this conversation except me. */
   others(conversation: Conversation) {
     return conversation.members.filter((member) => member.id !== this.me.id);
   }
 
+  /** The name of the group, or the names of the others. */
   title(conversation: Conversation): string {
     if (conversation.title) return conversation.title;
     return (
@@ -39,11 +41,13 @@ export class Chat {
     );
   }
 
+  /** Calls `listener` for every live event. Returns a function that stops this. */
   onEvent(listener: Listener) {
     this.listeners.add(listener);
     return () => void this.listeners.delete(listener);
   }
 
+  /** Opens the live connection and keeps the list current. Returns a function that closes it. */
   connect() {
     const source = new EventSource('/api/v1/events');
     let opened = false;

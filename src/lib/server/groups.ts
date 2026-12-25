@@ -12,6 +12,7 @@ import { findPeople } from './people.ts';
 
 type Trx = Transaction<Database>;
 
+/** Creates a group run by the viewer. They can add only people Immich lets them see. */
 export async function createGroup(
   db: Db,
   viewer: Viewer,
@@ -40,6 +41,7 @@ export async function createGroup(
   return id;
 }
 
+/** Any member may rename the group. An empty title brings back the names of the members. */
 export async function renameGroup(db: Db, viewer: Viewer, conversationId: string, title: string) {
   await changeGroup(db, viewer, conversationId, async (trx) => {
     await trx
@@ -141,6 +143,7 @@ async function revokeAll(db: Db, conversationId: string) {
   for (const grant of grants) await revokeMessageMedia(db, grant.message_id);
 }
 
+/** Like `requireMember`, and refuses direct chats, whose two members never change. */
 async function requireGroup(db: Db | Trx, viewer: Viewer, conversationId: string) {
   const member = await requireMember(db, viewer, conversationId);
   if (member.kind !== 'group')
@@ -148,6 +151,7 @@ async function requireGroup(db: Db | Trx, viewer: Viewer, conversationId: string
   return member;
 }
 
+/** Runs one change at a time per group, after checking that the viewer is a member. */
 const changeGroup = <T>(
   db: Db,
   viewer: Viewer,
@@ -159,6 +163,7 @@ const changeGroup = <T>(
     return change(trx, await requireGroup(trx, viewer, conversationId));
   });
 
+/** Records a change as a line in the chat, so everyone can see who did what. */
 async function addNotice(
   trx: Trx,
   viewer: Viewer,

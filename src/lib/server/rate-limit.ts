@@ -14,6 +14,7 @@ export class RateLimiter {
     this.windows = new ExpiringMap(windowMs, 10_000, now);
   }
 
+  /** Counts one attempt for `key` and throws when there were too many. */
   check(key: string) {
     let window = this.windows.get(key);
     if (!window) this.windows.set(key, (window = { count: 0 }));
@@ -23,9 +24,12 @@ export class RateLimiter {
 }
 
 let logins: RateLimiter | undefined;
+/** Per address, against password guessing. Created late because the limit is a setting. */
 export const loginLimiter = {
   check: (key: string) =>
     (logins ??= new RateLimiter(getConfig().LOGIN_ATTEMPTS_PER_MINUTE, 60_000)).check(key),
 };
+/** Messages per user and minute. */
 export const sendLimiter = new RateLimiter(60, 60_000);
+/** Saved photos per user and minute. High, because a whole album is saved one by one. */
 export const saveLimiter = new RateLimiter(600, 60_000);

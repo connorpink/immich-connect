@@ -44,6 +44,7 @@ const ALLOWED: [method: string, path: string][] = [
 
 const patterns = ALLOWED.map(([method, path]) => [method, new RegExp(`^${path}$`)] as const);
 
+/** Whether a request is on the list. `path` is without /api and without the query. */
 export function isAllowed(method: string, path: string): boolean {
   return patterns.some(([allowed, pattern]) => allowed === method && pattern.test(path));
 }

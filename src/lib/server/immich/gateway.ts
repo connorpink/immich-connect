@@ -7,11 +7,13 @@ export interface ImmichUser {
   name: string;
 }
 
+/** A login. The token gives full access to this account and must never reach a browser. */
 export interface ImmichSession {
   token: string;
   user: ImmichUser;
 }
 
+/** A photo or video. Immich calls both "assets". */
 export interface ImmichAsset {
   id: string;
   ownerId: string;
@@ -33,6 +35,7 @@ export interface AssetFilter {
   before?: string;
 }
 
+/** An album this user owns or takes part in. */
 export interface ImmichAlbum {
   id: string;
   name: string;
@@ -42,6 +45,7 @@ export interface ImmichAlbum {
   shared: boolean;
 }
 
+/** The part of a photo that Immich's timeline tells. */
 export type ListedPhoto = Pick<ImmichAsset, 'id' | 'kind' | 'durationMs' | 'takenAt'>;
 
 /** Someone recognized in photos, not a user account. */
@@ -50,6 +54,7 @@ export interface ImmichPerson {
   name: string;
 }
 
+/** An original on its way from one library to another. The body is still being received. */
 export interface OriginalFile {
   response: Response;
   fileName: string;
@@ -57,14 +62,21 @@ export interface OriginalFile {
   modifiedAt: string;
 }
 
+/** What the Immich administrator has turned on. */
 export interface LoginOptions {
   password: boolean;
   oidc: { enabled: boolean; buttonText: string };
 }
 
+/** How to open a file: as a logged-in user, or through a share link. */
 export type MediaCredential = { type: 'session'; token: string } | { type: 'share'; key: string };
+/** The sizes Connect shows. Originals are separate, because they need permission to save. */
 export type MediaVariant = 'thumbnail' | 'preview' | 'video';
 
+/**
+ * Everything Connect can ask of Immich. Each supported major version has one implementation.
+ * Methods throw `ImmichError`, and `token` is always the session of the person asking.
+ */
 export interface ImmichGateway {
   readonly supports: { major: number };
   loginOptions(): Promise<LoginOptions>;
@@ -88,12 +100,7 @@ export interface ImmichGateway {
   listAssets(
     token: string,
     page: { ownerId?: string; cursor?: string; limit: number } & AssetFilter,
-  ): Promise<{
-    assets: ImmichAsset[];
-    nextCursor: string | null;
-    /** How many photos of other people were left out of this page. */
-    skipped: number;
-  }>;
+  ): Promise<{ assets: ImmichAsset[]; nextCursor: string | null }>;
   /** Users who share their whole timeline with this user. */
   listPartners(token: string): Promise<ImmichUser[]>;
   /**
@@ -139,6 +146,7 @@ export interface ImmichGateway {
   openAvatar(token: string, userId: string): Promise<Response>;
 }
 
+/** Any failure while talking to Immich. The message is for the log, not for users. */
 export class ImmichError extends Error {
   override name = 'ImmichError';
   constructor(

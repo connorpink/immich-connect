@@ -8,6 +8,7 @@ import { clearSessionCookie, errorResponse, sessionCookie } from '#lib/server/ht
 import { authenticate } from '#lib/server/identity.ts';
 import { describeError, log } from '#lib/server/log.ts';
 
+/** Runs once at startup. Fails early on wrong settings, before any request is answered. */
 export const init: ServerInit = async () => {
   getConfig();
   await migrate(getDb());
@@ -28,6 +29,10 @@ function isCrossSite(request: Request): boolean {
   return site !== null && site !== 'same-origin';
 }
 
+/**
+ * Runs for every request: blocks cross-site writes, finds out who is asking, and adds security
+ * headers. Everything after this can trust `event.locals.viewer`.
+ */
 export const handle: Handle = async ({ event, resolve }) => {
   const started = performance.now();
   event.locals.requestId = randomUUID();
@@ -59,6 +64,7 @@ export const handle: Handle = async ({ event, resolve }) => {
   return response;
 };
 
+/** Logs unexpected errors under the request ID and tells the browser nothing about them. */
 export const handleError: HandleServerError = ({ kind, error, event }) => {
   if (kind !== 'unknown') return;
   log.error('unhandled error', {

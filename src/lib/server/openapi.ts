@@ -2,6 +2,7 @@ import { z } from 'zod';
 import * as c from '#lib/contracts.ts';
 
 type Method = 'get' | 'post' | 'patch' | 'delete';
+/** One line of the API documentation. */
 interface Route {
   path: string;
   method: Method;
@@ -117,6 +118,7 @@ const schema = (type: z.ZodType, io: 'input' | 'output') => {
   return result;
 };
 
+/** Describes what a route answers. */
 function content(response: Route['response']) {
   if (!response) return {};
   if (response === 'file') return { content: { 'image/*': {}, 'video/*': {} } };
@@ -125,6 +127,7 @@ function content(response: Route['response']) {
   return { content: { 'application/json': { schema: schema(response, 'output') } } };
 }
 
+/** The OpenAPI document, built from the same contracts the server checks against. */
 export function buildOpenApi() {
   const paths: Record<string, Record<string, unknown>> = {};
   for (const r of routes) {

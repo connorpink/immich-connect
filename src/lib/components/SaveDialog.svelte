@@ -1,3 +1,8 @@
+<!--
+@component
+Copies photos from a message into the user's own Immich, a few at a time. Closing it stops after
+the ones in progress.
+-->
 <script lang="ts">
   import { api, errorText } from '../api.ts';
   import type { Album } from '../contracts.ts';

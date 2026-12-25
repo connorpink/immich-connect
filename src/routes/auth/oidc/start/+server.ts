@@ -6,6 +6,10 @@ import { describeError, log } from '#lib/server/log.ts';
 import { loginLimiter } from '#lib/server/rate-limit.ts';
 import type { RequestHandler } from './$types.js';
 
+/**
+ * Sends the browser to the login page of Immich's OIDC provider. The state and the PKCE verifier
+ * wait in a cookie, so only the browser that started a login can finish it.
+ */
 export const GET: RequestHandler = async (event) => {
   const state = randomToken();
   const verifier = randomToken();

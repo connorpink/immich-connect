@@ -1,3 +1,7 @@
+<!--
+@component
+Starts a chat with one person, or a group with several.
+-->
 <script lang="ts">
   import { getContext } from 'svelte';
   import { goto } from '$app/navigation';

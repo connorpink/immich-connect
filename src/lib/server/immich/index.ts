@@ -1,3 +1,5 @@
+/** Picks the adapter that fits the running Immich. The rest of the app imports only this file. */
+
 import { z } from 'zod';
 import { getConfig } from '../config.ts';
 import { ImmichError, type ImmichGateway } from './gateway.ts';
@@ -8,6 +10,7 @@ export * from './gateway.ts';
 const adapters: Record<number, (immichUrl: string) => ImmichGateway> = { 4: createV4Gateway };
 
 const versionSchema = z.object({ major: z.number(), minor: z.number(), patch: z.number() });
+/** What GET /server/version answers. */
 export type ImmichVersion = z.infer<typeof versionSchema>;
 
 /** The one call made before an adapter is chosen. It has been stable since Immich v1. */
@@ -26,6 +29,7 @@ export async function readVersion(immichUrl: string): Promise<ImmichVersion> {
   return version.data;
 }
 
+/** Refuses versions Connect does not know, instead of guessing how they behave. */
 export function selectAdapter(immichUrl: string, version: ImmichVersion): ImmichGateway {
   const create = adapters[version.major];
   if (!create) {

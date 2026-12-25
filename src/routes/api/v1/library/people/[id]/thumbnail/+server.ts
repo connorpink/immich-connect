@@ -2,6 +2,7 @@ import { notFound } from '#lib/server/errors.ts';
 import { authenticated, relayFile, uuidParam } from '#lib/server/http.ts';
 import { getImmich, ImmichError } from '#lib/server/immich/index.ts';
 
+/** The face of a recognized person. */
 export const GET = authenticated(async (event, viewer) => {
   try {
     const immich = await getImmich();

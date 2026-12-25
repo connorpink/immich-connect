@@ -1,3 +1,7 @@
+<!--
+@component
+One of the icons drawn in this file. Always decorative: the button around it carries the label.
+-->
 <script lang="ts" module>
   const paths = {
     back: 'M15 5l-7 7 7 7',

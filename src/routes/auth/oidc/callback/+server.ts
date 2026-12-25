@@ -4,6 +4,7 @@ import { completeLogin } from '#lib/server/login.ts';
 import { describeError, log } from '#lib/server/log.ts';
 import type { RequestHandler } from './$types.js';
 
+/** The way back from the OIDC provider. Immich checks the answer and creates the session. */
 export const GET: RequestHandler = async (event) => {
   const [state, codeVerifier] = event.cookies.get('connect_oidc')?.split('.') ?? [];
   event.cookies.delete('connect_oidc', { path: '/auth/oidc' });

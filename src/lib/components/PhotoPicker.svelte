@@ -1,3 +1,8 @@
+<!--
+@component
+Chooses photos to send: by date, from a partner, by person, by album, or collected in the Immich
+app. Nothing is sent from here; `onpick` gets the choice.
+-->
 <script lang="ts">
   import { getContext } from 'svelte';
   import { api, errorText, type LibraryFilter } from '../api.ts';
@@ -195,10 +200,11 @@
   {:else if chat.outbox?.ready}
     <p class="muted hint">
       In Immich, select photos and add them to the album “{chat.outbox.albumName}”. They show up
-      here and leave that album once sent. They stay in your library.
+      here and leave that album once sent. Nothing is deleted. A photo of someone else can be sent
+      only to that person.
     </p>
     {#key chat.outbox}
-      <LibraryGrid items={chat.outbox.photos} bind:chosen selectAll />
+      <LibraryGrid items={chat.outbox.photos} otherId={other?.immichUserId} bind:chosen selectAll />
     {/key}
   {:else if chat.outbox}
     <div class="setup">

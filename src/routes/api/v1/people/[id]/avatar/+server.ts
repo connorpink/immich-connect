@@ -4,6 +4,7 @@ import { notFound } from '#lib/server/errors.ts';
 import { authenticated, relayFile, uuidParam } from '#lib/server/http.ts';
 import { getImmich, ImmichError } from '#lib/server/immich/index.ts';
 
+/** A profile picture, only for people the viewer can find or already talks to. */
 export const GET = authenticated(async (event, viewer) => {
   const id = uuidParam(event, 'id');
   if (!(await mayViewPerson(getDb(), viewer, id))) throw notFound('Picture');

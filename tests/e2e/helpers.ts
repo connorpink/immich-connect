@@ -7,7 +7,11 @@ export async function signIn(browser: Browser, name: string, how: 'sso' | 'passw
   const problems: string[] = [];
   page.on('pageerror', (error) => problems.push(error.message));
   page.on('console', (message) => {
-    if (message.type() === 'error') problems.push(`${message.text()} ${message.location().url}`);
+    if (message.type() !== 'error') return;
+    const { url } = message.location();
+    // Tests running at the same time create and delete people, so a listed one can be gone already.
+    if (/\/people\/[^/]+\/avatar$/.test(url) && message.text().includes('404')) return;
+    problems.push(`${message.text()} ${url}`);
   });
   await page.goto('/');
   await expect(page).toHaveURL(/\/login$/);

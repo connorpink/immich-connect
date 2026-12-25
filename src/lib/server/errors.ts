@@ -1,3 +1,4 @@
+/** For programs to react to. The message next to it is for people. */
 export type ErrorCode =
   | 'invalid_request'
   | 'unauthenticated'

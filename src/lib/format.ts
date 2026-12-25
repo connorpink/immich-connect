@@ -1,8 +1,10 @@
 import type { Message } from './contracts.ts';
 
+/** Such as "3:07 PM", in the style of the user's language. */
 export const timeOfDay = (iso: string) =>
   new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
+/** "Today", "Yesterday", a weekday within the last week, or a date. */
 export function dayLabel(iso: string, now = new Date()): string {
   const date = new Date(iso);
   const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
@@ -17,6 +19,7 @@ export function dayLabel(iso: string, now = new Date()): string {
   });
 }
 
+/** Length of a video, such as "1:05". */
 export function duration(ms: number | null): string {
   const seconds = Math.round((ms ?? 0) / 1000);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;

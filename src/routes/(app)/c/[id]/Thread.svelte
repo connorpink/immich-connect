@@ -1,3 +1,8 @@
+<!--
+@component
+One open chat: its messages, and the box for writing and adding photos. Created anew for every
+chat, so nothing carries over from one to the next.
+-->
 <script lang="ts">
   import { getContext, onMount, tick } from 'svelte';
   import { api, errorText } from '#lib/api.ts';
@@ -19,6 +24,7 @@
   } from '#lib/contracts.ts';
   import { newId } from '#lib/new-id.ts';
   import { dayLabel, noticeText, timeOfDay } from '#lib/format.ts';
+  import { isSendable } from '#lib/sendable.ts';
 
   let { id }: { id: string } = $props();
   const chat = getContext<Chat>('chat');
@@ -43,12 +49,18 @@
   let markedSeq = 0;
 
   const attachedIds = $derived(new Set(attached.map((photo) => photo.id)));
-  const waiting = $derived(chat.outbox?.photos.filter((photo) => !attachedIds.has(photo.id)) ?? []);
   const room = $derived(MAX_PHOTOS_PER_MESSAGE - attached.length);
 
   const conversation = $derived(chat.conversations.find((c) => c.id === id));
   const isGroup = $derived(conversation?.kind === 'group');
   const others = $derived(conversation ? chat.others(conversation) : []);
+  const otherId = $derived(isGroup ? undefined : others[0]?.immichUserId);
+  /** Photos from the Immich album that can be sent in this chat. */
+  const waiting = $derived(
+    chat.outbox?.photos.filter(
+      (photo) => isSendable(photo, otherId) && !attachedIds.has(photo.id),
+    ) ?? [],
+  );
   const title = $derived(conversation ? chat.title(conversation) : '');
   const lastMine = $derived(
     messages.findLast((m) => m.senderId === chat.me.id && !m.unsent && !m.notice),
@@ -176,7 +188,7 @@
 
   async function clearWaiting() {
     const what = waiting.length === 1 ? 'this photo' : `these ${waiting.length} photos`;
-    if (!confirm(`Take ${what} off the list? They stay in your Immich library.`)) return;
+    if (!confirm(`Take ${what} off the list? Nothing is deleted from Immich.`)) return;
     try {
       await api.clearOutbox(waiting.map((photo) => photo.id));
       await chat.refreshOutbox();
@@ -277,9 +289,6 @@
       <div class="waiting">
         <span>
           {waiting.length}{chat.outbox?.hasMore ? '+' : ''} waiting from Immich
-          {#if chat.outbox?.skipped}
-            <small class="muted">({chat.outbox.skipped} skipped: not yours)</small>
-          {/if}
         </span>
         <button
           type="button"
@@ -586,9 +595,6 @@
   }
   .waiting span {
     flex: 1;
-  }
-  .waiting small {
-    padding: 0;
   }
   .attached li button {
     position: absolute;

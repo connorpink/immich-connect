@@ -6,6 +6,7 @@ import { ExpiringMap } from './expiring-map.ts';
 import { getImmich, ImmichError, type ImmichSession, type ImmichUser } from './immich/index.ts';
 import { describeError, log } from './log.ts';
 
+/** The person making a request. Always comes from the session, never from the request itself. */
 export interface Viewer {
   sessionId: string;
   userId: string;
@@ -20,6 +21,10 @@ const SESSION_DAYS = 30;
 const RECHECK_MS = 30_000;
 const recentlyChecked = new ExpiringMap<true>(RECHECK_MS);
 
+/**
+ * Finds the Connect user behind an Immich account, or creates one. Also used for people who have
+ * never logged in to Connect, so that they can be written to.
+ */
 export async function upsertUser(db: Db, user: ImmichUser): Promise<string> {
   return db.transaction().execute(async (trx) => {
     const find = () =>
@@ -78,6 +83,7 @@ export async function createSession(db: Db, immich: ImmichSession) {
   return { cookie, expiresAt, userId };
 }
 
+/** Finds the viewer behind a cookie. Null when it is unknown, expired or ended in Immich. */
 export async function authenticate(db: Db, cookie: string): Promise<Viewer | null> {
   const row = await db
     .selectFrom('sessions')
@@ -144,6 +150,7 @@ async function deleteSession(db: Db, sessionId: string) {
   await db.deleteFrom('sessions').where('id', '=', sessionId).execute();
 }
 
+/** Logs out here and in Immich. Works even when Immich cannot be reached. */
 export async function endSession(db: Db, viewer: Viewer) {
   await deleteSession(db, viewer.sessionId);
   try {

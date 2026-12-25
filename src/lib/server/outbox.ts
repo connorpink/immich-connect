@@ -22,10 +22,10 @@ const notReady: Outbox = {
   ready: false,
   albumId: null,
   photos: [],
-  skipped: 0,
   hasMore: false,
 };
 
+/** The album this user has set up, or null. */
 async function albumOf(db: Db, viewer: Viewer) {
   const { outbox_album_id } = await db
     .selectFrom('users')
@@ -42,24 +42,25 @@ const remember = (db: Db, viewer: Viewer, albumId: string | null) =>
     .where('id', '=', viewer.userId)
     .execute();
 
+/**
+ * What is waiting to be sent, latest added first. Photos of other people are included; they can be
+ * sent only to their owner (ADR 0009).
+ */
 export async function readOutbox(db: Db, viewer: Viewer): Promise<Outbox> {
   const albumId = await albumOf(db, viewer);
   if (!albumId) return notReady;
   try {
     const immich = await getImmich();
     const photos: ImmichAsset[] = [];
-    let skipped = 0;
     let cursor: string | undefined;
     // Immich sorts by photo date only, so everything is needed to find the latest additions.
     do {
       const page = await immich.listAssets(viewer.immichToken, {
-        ownerId: viewer.immichUserId,
         albumId,
         limit: 1000,
         cursor,
       });
       photos.push(...page.assets);
-      skipped += page.skipped;
       cursor = page.nextCursor ?? undefined;
     } while (cursor && photos.length < MAX_WAITING);
     const sorted = newestAddedFirst(photos, await additions(viewer, albumId, photos));
@@ -67,8 +68,10 @@ export async function readOutbox(db: Db, viewer: Viewer): Promise<Outbox> {
       ...notReady,
       ready: true,
       albumId,
-      photos: sorted.slice(0, MAX_PHOTOS_PER_MESSAGE).map((photo) => ({ ...photo, own: true })),
-      skipped,
+      photos: sorted.slice(0, MAX_PHOTOS_PER_MESSAGE).map((photo) => ({
+        ...photo,
+        own: photo.ownerId === viewer.immichUserId,
+      })),
       hasMore: sorted.length > MAX_PHOTOS_PER_MESSAGE || cursor !== undefined,
     };
   } catch (error) {
@@ -135,6 +138,7 @@ export async function setUpOutbox(db: Db, viewer: Viewer): Promise<Outbox> {
   return readOutbox(db, viewer);
 }
 
+/** Takes photos out of the album. They stay in the library of their owner. */
 export async function removeFromOutbox(db: Db, viewer: Viewer, assetIds: string[]) {
   const albumId = await albumOf(db, viewer);
   if (!albumId) return;
@@ -146,6 +150,7 @@ export async function removeFromOutbox(db: Db, viewer: Viewer, assetIds: string[
   }
 }
 
+/** For leaving this album out of the album list. */
 export const isOutbox = async (db: Db, viewer: Viewer) => {
   const albumId = await albumOf(db, viewer);
   return (id: string) => id === albumId;

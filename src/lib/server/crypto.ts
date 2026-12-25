@@ -1,9 +1,12 @@
+/** Encryption of the secrets Connect has to keep: Immich tokens and share link keys. */
+
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 
 const VERSION = 1;
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
 
+/** What a secret is for. A secret sealed for one purpose does not open for another. */
 export type SecretPurpose = 'immich-session' | 'share-key';
 
 /**
@@ -18,6 +21,7 @@ export function seal(key: Buffer, purpose: SecretPurpose, owner: string, plain: 
   return Buffer.concat([Buffer.from([VERSION]), iv, cipher.getAuthTag(), body]);
 }
 
+/** Reverses `seal`. Throws if the key, purpose or owner differ, or if the data was changed. */
 export function open(key: Buffer, purpose: SecretPurpose, owner: string, sealed: Buffer): string {
   if (sealed[0] !== VERSION) throw new Error('Unknown ciphertext version');
   const iv = sealed.subarray(1, 1 + IV_BYTES);
@@ -31,5 +35,7 @@ export function open(key: Buffer, purpose: SecretPurpose, owner: string, sealed:
   ]).toString('utf8');
 }
 
+/** 256 random bits, for cookies and login state. */
 export const randomToken = () => randomBytes(32).toString('base64url');
+/** Enough for hashing random tokens. Not suitable for passwords, which Connect never stores. */
 export const sha256 = (value: string) => createHash('sha256').update(value).digest();

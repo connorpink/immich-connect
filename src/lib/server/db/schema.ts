@@ -2,8 +2,10 @@ import type { ColumnType, Generated } from 'kysely';
 
 type Timestamp = ColumnType<Date, Date | undefined, Date>;
 
+/** What a line such as "Ann added Ben" is about. */
 export type Notice = 'created' | 'added' | 'removed' | 'left' | 'renamed';
 
+/** The tables as Kysely sees them. Must match migrations.ts. See docs/database-design.md. */
 export interface Database {
   users: {
     id: Generated<string>;

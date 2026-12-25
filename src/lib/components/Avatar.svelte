@@ -1,3 +1,7 @@
+<!--
+@component
+Profile picture, or the first letter of the name on a color of its own.
+-->
 <script lang="ts">
   import Icon from './Icon.svelte';
 

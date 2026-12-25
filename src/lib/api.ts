@@ -3,8 +3,10 @@ import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import * as c from './contracts.ts';
 
+/** A failed request. The message is meant to be shown to the user. */
 export class RequestError extends Error {}
 
+/** Sends one request. Goes to the login page when the session has ended. */
 async function request(path: string, init?: RequestInit): Promise<Response> {
   let response: Response;
   try {
@@ -18,6 +20,7 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
   throw new RequestError(body.success ? body.data.error.message : 'Something went wrong');
 }
 
+/** Sends one request and checks the answer against its contract. */
 async function read<S extends z.ZodType>(schema: S, path: string, init?: RequestInit) {
   return schema.parse(await (await request(path, init)).json()) as z.infer<S>;
 }
@@ -28,6 +31,7 @@ const post = (body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
+/** Narrows the photo list. See the query of GET /library. */
 export interface LibraryFilter {
   albumId?: string;
   personId?: string;
@@ -36,12 +40,14 @@ export interface LibraryFilter {
   before?: string;
 }
 
+/** Builds a query string and leaves out empty values. */
 function query(values: Record<string, string | number | null | undefined>): string {
   const set = Object.entries(values).filter(([, value]) => value !== undefined && value !== null);
   const text = new URLSearchParams(set.map(([name, value]) => [name, String(value)])).toString();
   return text && `?${text}`;
 }
 
+/** Every call the web app makes to the server, with checked answers. */
 export const api = {
   login: (email: string, password: string) => read(c.Me, '/auth/login', post({ email, password })),
   logout: () => request('/auth/logout', { method: 'POST' }),
@@ -79,5 +85,6 @@ export const api = {
   clearOutbox: (assetIds: string[]) => request('/outbox/clear', post({ assetIds })),
 };
 
+/** Text to show for anything that was thrown. */
 export const errorText = (error: unknown) =>
   error instanceof RequestError ? error.message : 'Something went wrong';

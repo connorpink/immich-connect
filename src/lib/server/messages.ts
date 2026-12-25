@@ -84,6 +84,7 @@ export async function loadMessages(db: Db, ids: string[]): Promise<Message[]> {
   }));
 }
 
+/** Leaves out the Immich ID, which recipients have no use for. */
 const toMessagePhoto = (photo: Selectable<Database['message_assets']>): MessagePhoto => ({
   id: photo.id,
   ownerId: photo.owner_id,
@@ -119,6 +120,7 @@ export async function listMessagePhotos(db: Db, viewer: Viewer, messageId: strin
   };
 }
 
+/** One page of messages, oldest first. `beforeSeq` asks for the page before that message. */
 export async function listMessages(
   db: Db,
   viewer: Viewer,
@@ -139,6 +141,10 @@ export async function listMessages(
   return { messages: await loadMessages(db, ids), hasMore: rows.length > PAGE_SIZE };
 }
 
+/**
+ * Checks everything, creates the share link, then stores the message. Sending the same `clientId`
+ * again returns the first message, so clients can safely retry.
+ */
 export async function sendMessage(
   db: Db,
   viewer: Viewer,
@@ -221,11 +227,12 @@ export async function sendMessage(
     if (winner) return winner;
     throw error;
   }
-  if (own.length) await removeFromOutbox(db, viewer, own);
+  if (assets.length) await removeFromOutbox(db, viewer, input.assetIds);
   await publish(db, await memberIds(db, conversationId), { type: 'message', conversationId });
   return (await loadMessages(db, [messageId]))[0]!;
 }
 
+/** The other person in a direct chat. */
 async function otherPerson(
   db: Db,
   viewer: Viewer,
@@ -241,6 +248,7 @@ async function otherPerson(
   return other ? { userId: other.user_id, immichUserId: other.external_id } : null;
 }
 
+/** Removes a link whose message could not be stored. */
 async function cleanUp(viewer: Viewer, externalId: string) {
   try {
     await sharedLinks.revoke(viewer.immichToken, externalId);
@@ -249,6 +257,7 @@ async function cleanUp(viewer: Viewer, externalId: string) {
   }
 }
 
+/** A message this viewer already sent with the same client ID. */
 async function findByClientId(
   db: Db,
   viewer: Viewer,
@@ -267,6 +276,7 @@ async function findByClientId(
   return (await loadMessages(db, [row.id]))[0] ?? null;
 }
 
+/** Erases the text and stops access to the photos. Only the sender can do this. */
 export async function unsendMessage(db: Db, viewer: Viewer, messageId: string) {
   const message = await db
     .updateTable('messages')
@@ -283,6 +293,7 @@ export async function unsendMessage(db: Db, viewer: Viewer, messageId: string) {
   await publish(db, await memberIds(db, conversationId), { type: 'message', conversationId });
 }
 
+/** Moves the read position forward, never back, and never past the last message. */
 export async function markRead(db: Db, viewer: Viewer, conversationId: string, seq: number) {
   await requireMember(db, viewer, conversationId);
   const updated = await db

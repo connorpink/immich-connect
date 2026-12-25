@@ -16,6 +16,10 @@ const Query = z
   })
   .refine((q) => !q.partnerId || (!q.albumId && !q.personId), 'A partner has no albums or people');
 
+/**
+ * Photos to choose from: my own, those in an album, or those of a partner. Uses the viewer's own
+ * Immich session, so Immich decides what they may see.
+ */
 export const GET = authenticated(async (event, viewer) => {
   const { partnerId, mine, ...query } = readQuery(event, Query);
   const immich = await getImmich();

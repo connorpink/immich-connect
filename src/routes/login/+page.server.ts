@@ -4,6 +4,7 @@ import { getImmich, type LoginOptions } from '#lib/server/immich/index.ts';
 import { describeError, log } from '#lib/server/log.ts';
 import type { PageServerLoad } from './$types.js';
 
+/** Offers only the ways to log in that both Immich and Connect have turned on. */
 export const load: PageServerLoad = async ({ locals, url }) => {
   if (locals.viewer) redirect(303, '/');
   let options: LoginOptions | null = null;

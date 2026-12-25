@@ -1,3 +1,7 @@
+<!--
+@component
+All photos of a message, loaded while scrolling.
+-->
 <script lang="ts">
   import { api, errorText } from '../api.ts';
   import type { MessagePhoto } from '../contracts.ts';

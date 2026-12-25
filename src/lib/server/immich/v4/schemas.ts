@@ -41,6 +41,10 @@ export const original = z.object({
   fileModifiedAt: z.string(),
 });
 export const uploaded = z.object({ id: z.uuid(), status: z.string() });
+/**
+ * One line of the sync stream. The second part of `ack` is a UUID that contains the time of the
+ * change.
+ */
 export const albumAddition = z.object({
   type: z.string(),
   ack: z.string(),

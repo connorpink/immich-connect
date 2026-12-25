@@ -1,3 +1,7 @@
+<!--
+@component
+The first photos of a message inside the chat. The last tile shows how many more there are.
+-->
 <script lang="ts">
   import type { MessagePhoto } from '../contracts.ts';
   import { duration } from '../format.ts';

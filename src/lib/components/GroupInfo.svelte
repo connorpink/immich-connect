@@ -1,3 +1,7 @@
+<!--
+@component
+Members and name of a group, with adding, removing and leaving.
+-->
 <script lang="ts">
   import { getContext } from 'svelte';
   import { api, errorText } from '../api.ts';

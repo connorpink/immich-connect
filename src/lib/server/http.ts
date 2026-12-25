@@ -10,6 +10,7 @@ const isHttps = () => getConfig().ORIGIN.startsWith('https://');
 /** The __Host- prefix stops other subdomains from planting a cookie. Browsers require HTTPS for it. */
 export const sessionCookie = () => (isHttps() ? '__Host-connect_session' : 'connect_session');
 
+/** Logs the browser in. Scripts cannot read this cookie. */
 export function setSessionCookie(event: RequestEvent, value: string, expires: Date) {
   event.cookies.set(sessionCookie(), value, {
     path: '/',
@@ -20,16 +21,19 @@ export function setSessionCookie(event: RequestEvent, value: string, expires: Da
   });
 }
 
+/** Removes the cookie. The session itself is ended in identity.ts. */
 export function clearSessionCookie(event: RequestEvent) {
   event.cookies.delete(sessionCookie(), { path: '/', secure: isHttps() });
 }
 
+/** For the short-lived cookie of an OIDC login. */
 export const cookieSecurity = () => ({
   httpOnly: true,
   secure: isHttps(),
   sameSite: 'lax' as const,
 });
 
+/** Turns any error into an answer that reveals nothing internal. Details go to the log. */
 export function errorResponse(error: unknown, requestId: string): Response {
   const respond = (code: ErrorCode, message: string, status: number) =>
     json({ error: { code, message } }, { status, headers: { 'cache-control': 'no-store' } });
@@ -60,6 +64,7 @@ export function authenticated(handler: Handler) {
   };
 }
 
+/** Like `authenticated`, for the few routes that work without a login. */
 export function open(handler: (event: RequestEvent) => Promise<Response>) {
   return async (event: RequestEvent): Promise<Response> => {
     try {
@@ -70,6 +75,7 @@ export function open(handler: (event: RequestEvent) => Promise<Response>) {
   };
 }
 
+/** Checks input and reports the first problem in it. */
 function check<S extends z.ZodType>(schema: S, value: unknown): z.infer<S> {
   const result = schema.safeParse(value);
   if (result.success) return result.data;
@@ -78,6 +84,7 @@ function check<S extends z.ZodType>(schema: S, value: unknown): z.infer<S> {
   throw new AppError('invalid_request', `${where}${issue.message}`);
 }
 
+/** Reads and checks a JSON body. Insisting on the JSON type also keeps plain HTML forms out. */
 export async function readBody<S extends z.ZodType>(event: RequestEvent, schema: S) {
   if (!event.request.headers.get('content-type')?.startsWith('application/json'))
     throw new AppError('invalid_request', 'Send JSON');
@@ -90,9 +97,11 @@ export async function readBody<S extends z.ZodType>(event: RequestEvent, schema:
   return check(schema, body);
 }
 
+/** An ID from the address. Anything else is refused before it reaches the database or Immich. */
 export const uuidParam = (event: RequestEvent, name: string) =>
   check(z.uuid(), event.params[name as keyof typeof event.params]);
 
+/** Reads and checks the query string. */
 export const readQuery = <S extends z.ZodType>(event: RequestEvent, schema: S) =>
   check(schema, Object.fromEntries(event.url.searchParams));
 
@@ -100,6 +109,7 @@ export const readQuery = <S extends z.ZodType>(event: RequestEvent, schema: S) =
 export const reply = <S extends z.ZodType>(schema: S, value: z.input<S>, status = 200) =>
   json(schema.parse(value), { status, headers: { 'cache-control': 'no-store' } });
 
+/** For requests that have nothing to answer. */
 export const noContent = () => new Response(null, { status: 204 });
 
 const PASS_THROUGH = ['content-type', 'content-length', 'content-range', 'accept-ranges'];

@@ -85,7 +85,14 @@ it('leaves every photo exactly as it was', async () => {
   expect((await ben.client.json('/library/partners')).people).toHaveLength(1);
   const { photos: hers } = await ben.client.json(`/library?partnerId=${ann.immichId}`);
   expect(hers).toHaveLength(4);
+  const bens = await ben.client.post('/outbox');
+  await sdk.addAssetsToAlbum(
+    { id: bens.albumId, bulkIdsDto: { ids: [hers[0].id] } },
+    raw(ben.immich.token),
+  );
+  expect((await ben.client.json('/outbox')).photos).toHaveLength(1);
   const comment = await send(ben, direct, { body: 'Lovely', assetIds: [hers[0].id] });
+  expect((await ben.client.json('/outbox')).photos).toEqual([]);
   for (const person of [ann, ben]) expect(await media(person, comment.photos[0].id)).toBe(200);
   expect(await ben.client.code('DELETE', `/messages/${comment.id}`)).toBe(204);
   // An emptied group, a second login and a logout

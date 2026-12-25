@@ -1,3 +1,7 @@
+<!--
+@component
+The window used by every dialog except Lightbox. Built on `<dialog>`, which handles focus and the Escape key.
+-->
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import Icon from './Icon.svelte';
