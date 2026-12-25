@@ -1,0 +1,122 @@
+# Isolated development stack. Always start it through scripts/stack.sh, which fixes the project name.
+# No container_name and no host media mounts, so it cannot collide with a real Immich.
+name: immich-connect-dev
+
+x-logging: &logging
+  logging: { driver: json-file, options: { max-size: 10m, max-file: '2' } }
+
+services:
+  immich:
+    <<: *logging
+    image: ghcr.io/immich-app/immich-server:${IMMICH_VERSION}
+    environment:
+      DB_HOSTNAME: immich-db
+      DB_USERNAME: postgres
+      DB_PASSWORD: ${IMMICH_DB_PASSWORD}
+      DB_DATABASE_NAME: immich
+      REDIS_HOSTNAME: immich-valkey
+      IMMICH_CONFIG_MACHINE_LEARNING_ENABLED: 'false'
+      IMMICH_CONFIG_OAUTH_ENABLED: 'true'
+      IMMICH_CONFIG_OAUTH_ISSUER_URL: http://dex.localhost:15556/dex
+      IMMICH_CONFIG_OAUTH_CLIENT_ID: immich-dev
+      IMMICH_CONFIG_OAUTH_CLIENT_SECRET: ${OIDC_CLIENT_SECRET}
+      IMMICH_CONFIG_OAUTH_ALLOW_INSECURE_REQUESTS: 'true'
+      IMMICH_CONFIG_OAUTH_AUTO_REGISTER: 'false'
+      IMMICH_CONFIG_OAUTH_BUTTON_TEXT: Sign in with test SSO
+    volumes: [immich-data:/data, immich-cache:/cache]
+    networks: [immich, edge]
+    ports: ['127.0.0.1:12283:2283']
+    depends_on:
+      immich-db: { condition: service_healthy }
+      immich-valkey: { condition: service_healthy }
+      dex: { condition: service_started }
+    mem_limit: 2g
+    memswap_limit: 2g
+
+  immich-db:
+    <<: *logging
+    image: ghcr.io/immich-app/postgres:19-vectorchord1.5.0
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${IMMICH_DB_PASSWORD}
+      POSTGRES_DB: immich
+      POSTGRES_INITDB_ARGS: --data-checksums
+    volumes: [immich-db:/var/lib/postgresql/data]
+    networks: [immich]
+    shm_size: 128mb
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U postgres -d immich]
+      interval: 3s
+      retries: 40
+    mem_limit: 768m
+
+  immich-valkey:
+    <<: *logging
+    image: docker.io/valkey/valkey:9
+    networks: [immich]
+    healthcheck:
+      test: [CMD-SHELL, valkey-cli ping | grep -q PONG]
+      interval: 3s
+      retries: 20
+    mem_limit: 128m
+
+  # Stands in for Authentik. The same address must work in the browser and inside the network.
+  dex:
+    <<: *logging
+    image: ghcr.io/dexidp/dex:v2.46.1
+    command: [dex, serve, /etc/dex/config.yaml]
+    environment:
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET}
+      TEST_PASSWORD_HASH: ${TEST_PASSWORD_HASH}
+    volumes: ['./dex/config.yaml:/etc/dex/config.yaml:ro']
+    networks:
+      edge: { aliases: [dex.localhost] }
+    ports: ['127.0.0.1:15556:15556']
+    mem_limit: 128m
+
+  connect-db:
+    <<: *logging
+    image: docker.io/library/postgres:19-alpine
+    environment:
+      POSTGRES_USER: connect
+      POSTGRES_PASSWORD: ${CONNECT_DB_PASSWORD}
+      POSTGRES_DB: connect
+    volumes: [connect-db:/var/lib/postgresql]
+    networks: [connect, edge]
+    # Published for tests and `stack.sh dev`; loopback only.
+    ports: ['127.0.0.1:13432:5432']
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U connect -d connect]
+      interval: 3s
+      retries: 20
+    mem_limit: 256m
+
+  connect:
+    <<: *logging
+    build: ..
+    image: immich-connect:dev
+    environment:
+      ORIGIN: http://localhost:13100
+      # The tests log in often, always from the same address.
+      LOGIN_ATTEMPTS_PER_MINUTE: '300'
+      PORT: '13100'
+      IMMICH_URL: http://immich:2283
+      DATABASE_URL: postgres://connect:${CONNECT_DB_PASSWORD}@connect-db:5432/connect
+      CONNECT_ENCRYPTION_KEY: ${CONNECT_ENCRYPTION_KEY}
+    networks: [connect, edge]
+    ports: ['127.0.0.1:13100:13100']
+    depends_on:
+      connect-db: { condition: service_healthy }
+      immich: { condition: service_healthy }
+    mem_limit: 384m
+
+networks:
+  immich: { internal: true }
+  connect: { internal: true }
+  edge:
+
+volumes:
+  immich-data:
+  immich-cache:
+  immich-db:
+  connect-db:

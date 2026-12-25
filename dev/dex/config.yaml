@@ -1,0 +1,26 @@
+issuer: http://dex.localhost:15556/dex
+storage: { type: memory }
+web: { http: 0.0.0.0:15556 }
+oauth2: { skipApprovalScreen: true }
+enablePasswordDB: true
+staticClients:
+  - id: immich-dev
+    name: Immich test instance
+    secretEnv: OIDC_CLIENT_SECRET
+    redirectURIs:
+      - http://localhost:12283/auth/login
+      - http://localhost:13100/auth/oidc/callback
+staticPasswords:
+  - {
+      email: alice@example.test,
+      username: Alice,
+      userID: dex-alice,
+      hashFromEnv: TEST_PASSWORD_HASH,
+    }
+  - { email: bob@example.test, username: Bob, userID: dex-bob, hashFromEnv: TEST_PASSWORD_HASH }
+  - {
+      email: carol@example.test,
+      username: Carol,
+      userID: dex-carol,
+      hashFromEnv: TEST_PASSWORD_HASH,
+    }
