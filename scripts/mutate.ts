@@ -71,9 +71,30 @@ const mutations: Mutation[] = [
   {
     name: 'photos of others can be shared',
     file: `${S}/media.ts`,
-    find: `if (!asset || asset.ownerId !== sender.immichUserId || !asset.shareable)`,
-    replace: 'if (!asset)',
-    tests: 'photos',
+    find: `[sender, other].find((person) => person?.immichUserId === asset?.ownerId)`,
+    replace: '[sender, other].find((person) => person?.immichUserId === asset?.ownerId) ?? sender',
+    tests: 'partner',
+  },
+  {
+    name: 'photos of a partner can be sent to a group',
+    file: `${S}/messages.ts`,
+    find: `kind === 'direct' && input.assetIds.length`,
+    replace: 'input.assetIds.length',
+    tests: 'partner',
+  },
+  {
+    name: 'photos of a partner do not use the access of the viewer',
+    file: `${S}/media.ts`,
+    find: `if (photo.owner_id !== photo.sender_id) {`,
+    replace: 'if (false) {',
+    tests: 'partner shared-album',
+  },
+  {
+    name: 'photos in the trash can be shared',
+    file: `${S}/media.ts`,
+    find: `|| !asset.shareable`,
+    replace: '',
+    tests: 'partner',
   },
   {
     name: 'anyone may unsend any message',

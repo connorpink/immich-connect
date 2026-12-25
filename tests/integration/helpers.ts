@@ -23,7 +23,7 @@ export const raw = (token: string) => ({
 export { sdk };
 
 export const myAssets = (session: ImmichSession, limit: number, cursor?: string) =>
-  gateway.listMyAssets(session.token, { ownerId: session.user.id, limit, cursor });
+  gateway.listAssets(session.token, { ownerId: session.user.id, limit, cursor });
 
 /** Uploads a throwaway photo, so tests can lock or trash it without touching the seeded ones. */
 export async function uploadCopy(

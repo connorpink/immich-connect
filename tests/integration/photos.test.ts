@@ -61,14 +61,7 @@ it('shares several photos through one link, whose key stays on the server', asyn
   expect(rows[0].secret.length).toBeGreaterThan(link.key.length);
 });
 
-it('refuses photos the sender can see but does not own, or has locked', async () => {
-  // Partner sharing lets Ben open Ann's photos, and Immich would even let Ben share them on.
-  await sdk.createPartner(
-    { partnerCreateDto: { sharedWithId: ben.immichId } },
-    raw(ann.immich.token),
-  );
-  const seen = await sdk.getAssetInfo({ id: ann.photos[0]! }, raw(ben.immich.token));
-  expect(seen.ownerId).toBe(ann.immichId);
+it('refuses photos the sender does not own or has locked', async () => {
   const links = (await linksOf(ben)).length;
   const attempt = (person: TestPerson, id: string) =>
     person.client.code('POST', `/conversations/${chat}/messages`, {
@@ -77,8 +70,6 @@ it('refuses photos the sender can see but does not own, or has locked', async ()
       assetIds: [id],
     });
   expect(await attempt(ben, ann.photos[0]!)).toBe(400);
-  expect(await linksOf(ben)).toHaveLength(links);
-  await sdk.removePartner({ id: ben.immichId }, raw(ann.immich.token));
 
   const [locked] = ben.photos as [string];
   await sdk.updateAssets(

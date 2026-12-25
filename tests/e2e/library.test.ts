@@ -6,7 +6,7 @@ test('finds people and albums, and sends a large selection', async ({ browser })
   const { page, problems } = await signIn(browser, 'alice', 'password');
   await openChat(page, 'Carol');
   await page.getByRole('button', { name: 'Add photos' }).click();
-  const picker = page.getByRole('dialog', { name: 'Your photos' });
+  const picker = page.getByRole('dialog', { name: 'Choose photos' });
 
   await picker.getByRole('tab', { name: 'People' }).click();
   await picker.getByPlaceholder('Find a person').fill('grand');
@@ -27,8 +27,13 @@ test('finds people and albums, and sends a large selection', async ({ browser })
   await picker.getByRole('button', { name: /^Photo 1, / }).click();
   await picker.getByRole('button', { name: 'Done' }).click();
   await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page.getByRole('list', { name: 'Photos to send' })).toBeHidden();
 
-  const message = page.getByRole('article').last();
+  // Other tests may write in this chat at the same time.
+  const message = page
+    .getByRole('article')
+    .filter({ has: page.getByRole('button', { name: 'Show all 7' }) })
+    .last();
   await message.getByRole('button', { name: 'Show all 7' }).click();
   const gallery = page.getByRole('dialog', { name: '7 items' });
   await expect(gallery.getByRole('button', { name: /^(Open photo|Play video)/ })).toHaveCount(7);

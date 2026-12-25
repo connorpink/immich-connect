@@ -149,6 +149,53 @@ async function organize() {
   await sdk.logout(as(token));
 }
 
+/** Carol shares her timeline with Alice, who has not added it to her own. */
+async function addPartner() {
+  const [carol, alice] = await Promise.all(['carol@example.test', 'alice@example.test'].map(logIn));
+  const { id } = await sdk.getMyUser(as(alice));
+  const direction = sdk.PartnerDirection.SharedBy;
+  if (!(await sdk.getPartners({ direction }, as(carol))).some((partner) => partner.id === id))
+    await sdk.createPartner({ partnerCreateDto: { sharedWithId: id } }, as(carol));
+  await Promise.all([carol, alice].map((token) => sdk.logout(as(token))));
+}
+
+/** Carol's album, shared with Alice and Bob, with photos of all three. */
+async function addSharedAlbum() {
+  const names = ['carol', 'alice', 'bob'];
+  const tokens = await Promise.all(names.map((name) => logIn(`${name}@example.test`)));
+  const [carol, alice, bob] = tokens as [string, string, string];
+  const albumName = 'Weekend';
+  if ((await sdk.getAllAlbums({ name: albumName }, as(carol))).length === 0) {
+    const users = await Promise.all([alice, bob].map((token) => sdk.getMyUser(as(token))));
+    const { id } = await sdk.createAlbum(
+      {
+        createAlbumDto: {
+          albumName,
+          albumUsers: users.map((user) => ({ userId: user.id, role: sdk.AlbumUserRole.Editor })),
+        },
+      },
+      as(carol),
+    );
+    for (const [index, count] of [2, 1, 1].entries()) {
+      const { assets } = await sdk.searchAssets(
+        {
+          metadataSearchDto: {
+            size: count,
+            filter: {
+              originalFileName: { startsWith: `${names[index]}-` },
+              type: { eq: sdk.AssetTypeEnum.Image },
+            },
+          },
+        },
+        as(tokens[index]!),
+      );
+      const ids = assets.items.map((asset) => asset.id);
+      await sdk.addAssetsToAlbum({ id, bulkIdsDto: { ids } }, as(tokens[index]!));
+    }
+  }
+  await Promise.all(tokens.map((token) => sdk.logout(as(token))));
+}
+
 /** Thousands of small photos over eight years, to see how Connect copes with a real library. */
 async function addLargeLibrary(count: number) {
   const token = await logIn('alice@example.test');
@@ -193,6 +240,8 @@ async function addLargeLibrary(count: number) {
 }
 
 await organize();
+await addPartner();
+await addSharedAlbum();
 if (process.argv.includes('--large')) await addLargeLibrary(3000);
 
 process.stdout.write('Waiting for thumbnails');
