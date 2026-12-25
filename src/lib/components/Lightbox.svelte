@@ -6,12 +6,12 @@
   let {
     photos,
     start,
-    canSave = false,
+    canSave = () => false,
     onclose,
   }: {
     photos: MessagePhoto[];
     start: number;
-    canSave?: boolean;
+    canSave?: (photo: MessagePhoto) => boolean;
     onclose: () => void;
   } = $props();
   // svelte-ignore state_referenced_locally
@@ -40,7 +40,7 @@
   <button class="icon-button close" aria-label="Close" onclick={() => dialog.close()}>
     <Icon name="close" />
   </button>
-  {#if canSave}
+  {#if canSave(photo)}
     <button class="icon-button save" aria-label="Save" onclick={() => (saving = photo.id)}>
       <Icon name="save" />
     </button>

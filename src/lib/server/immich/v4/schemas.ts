@@ -51,6 +51,19 @@ export const people = z.object({
   people: z.array(z.object({ id: z.uuid(), name: z.string().nullable() })),
 });
 
+export const months = z.array(z.object({ timeBucket: z.iso.date() }));
+/** One month of photos, as columns. */
+export const month = z
+  .object({
+    id: z.array(z.uuid()),
+    isImage: z.array(z.boolean()),
+    duration: z.array(z.number().nullable()),
+    fileCreatedAt: z.array(z.string()),
+  })
+  .refine(({ id, ...columns }) =>
+    Object.values(columns).every((column) => column.length === id.length),
+  );
+
 export const share = z.object({ id: z.uuid(), key: z.string().min(1) });
 export const shareAssets = z.object({
   assets: z.array(z.object({ id: z.uuid(), visibility: z.string() })),

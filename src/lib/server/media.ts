@@ -52,17 +52,34 @@ export const sealSecret = (messageId: string, secret: string) =>
 
 const CHECKS_AT_ONCE = 10;
 
-/** Senders may only share photos they own, although Immich itself would allow more. */
-export async function requireOwnAssets(sender: Viewer, assetIds: string[]): Promise<ImmichAsset[]> {
+/** Someone who may be sent their own photos: the other person in a direct chat. */
+export interface PhotoOwner {
+  userId: string;
+  immichUserId: string;
+}
+
+/**
+ * Senders may share photos they own. The only other ones allowed are photos of `other`, sent back to
+ * them: both people can already see those in Immich. Immich itself would allow more.
+ */
+export async function requireShareable(
+  sender: Viewer,
+  other: PhotoOwner | null,
+  assetIds: string[],
+): Promise<(ImmichAsset & { ownerUserId: string })[]> {
   const immich = await getImmich();
-  const checked: ImmichAsset[] = [];
+  const checked: (ImmichAsset & { ownerUserId: string })[] = [];
   for (let start = 0; start < assetIds.length; start += CHECKS_AT_ONCE) {
     const batch = assetIds.slice(start, start + CHECKS_AT_ONCE);
     const assets = await Promise.all(batch.map((id) => immich.getAsset(sender.immichToken, id)));
     for (const asset of assets) {
-      if (!asset || asset.ownerId !== sender.immichUserId || !asset.shareable)
-        throw new AppError('invalid_request', 'You can only share your own photos and videos');
-      checked.push(asset);
+      const owner = [sender, other].find((person) => person?.immichUserId === asset?.ownerId);
+      if (!asset || !owner || !asset.shareable)
+        throw new AppError(
+          'invalid_request',
+          'You can only share your own photos, or send someone a photo of theirs',
+        );
+      checked.push({ ...asset, ownerUserId: owner.userId });
     }
   }
   return checked;
@@ -88,7 +105,7 @@ async function requirePhoto(db: Db, viewer: Viewer, photoId: string) {
         // Nothing from before this member was added.
         .onRef('member.joined_seq', '<', 'messages.seq'),
     )
-    .innerJoin('media_grants as grant', 'grant.message_id', 'messages.id')
+    .leftJoin('media_grants as grant', 'grant.message_id', 'messages.id')
     .innerJoin('identities', 'identities.user_id', 'photo.owner_id')
     .select([
       'photo.message_id',
@@ -102,12 +119,19 @@ async function requirePhoto(db: Db, viewer: Viewer, photoId: string) {
       'grant.status',
       'messages.deleted_at',
       'messages.allow_save',
+      'messages.sender_id',
       'identities.external_id as owner_immich_id',
     ])
     .where('photo.id', '=', photoId)
     .executeTakeFirst();
   if (!photo) throw notFound('Photo');
-  if (photo.deleted_at || photo.removed_at || photo.status !== 'active' || !photo.secret)
+  if (photo.deleted_at || photo.removed_at) throw unavailable();
+  if (photo.owner_id !== photo.sender_id) {
+    // Sent back to its owner, so there is no link. Immich decides whether this viewer may see it.
+    const credential: MediaCredential = { type: 'session', token: viewer.immichToken };
+    return { ...photo, credential };
+  }
+  if (photo.status !== 'active' || !photo.secret || !photo.strategy || !photo.external_id)
     throw unavailable();
 
   // Two cases in which an Immich share link keeps working although it should not.

@@ -9,13 +9,15 @@
   let {
     messageId,
     count,
+    saveCount,
     canSave,
     onsave,
     onclose,
   }: {
     messageId: string;
     count: number;
-    canSave: boolean;
+    saveCount: number;
+    canSave: (photo: MessagePhoto) => boolean;
     onsave: () => void;
     onclose: () => void;
   } = $props();
@@ -70,7 +72,7 @@
     {#key next}<p class="muted" {@attach whenVisible(loadMore)}>Loading…</p>{/key}
   {/if}
   {#snippet footer()}
-    {#if canSave}<button class="button quiet" onclick={onsave}>Save all {count}</button>{/if}
+    {#if saveCount}<button class="button quiet" onclick={onsave}>Save all {saveCount}</button>{/if}
   {/snippet}
 </Modal>
 

@@ -8,12 +8,15 @@
     filter = {},
     items,
     chosen = $bindable(),
+    otherId,
     selectAll = false,
   }: {
     filter?: LibraryFilter;
     /** Shows exactly these instead of asking the library. */
     items?: LibraryPhoto[];
     chosen: LibraryPhoto[];
+    /** Immich ID of the other person in a direct chat, who may be sent their own photos. */
+    otherId?: string;
     selectAll?: boolean;
   } = $props();
 
@@ -28,6 +31,8 @@
 
   const order = $derived(new Map(chosen.map((photo, index) => [photo.id, index + 1])));
   const full = $derived(chosen.length >= MAX_PHOTOS_PER_MESSAGE);
+
+  const sendable = (photo: LibraryPhoto) => photo.own || photo.ownerId === otherId;
 
   async function loadMore() {
     if (loading || cursor === null) return;
@@ -61,7 +66,7 @@
       let next: string | null | undefined = undefined;
       do {
         const page = await api.library({ ...filter, cursor: next, limit: 500 });
-        const added = page.photos.filter((photo) => !order.has(photo.id));
+        const added = page.photos.filter((photo) => sendable(photo) && !order.has(photo.id));
         chosen = [...chosen, ...added].slice(0, MAX_PHOTOS_PER_MESSAGE);
         next = page.nextCursor;
       } while (next && chosen.length < MAX_PHOTOS_PER_MESSAGE);
@@ -78,16 +83,21 @@
     {selecting ? 'Selecting…' : 'Select all'}
   </button>
 {/if}
+{#if photos.some((photo) => !sendable(photo))}
+  <p class="muted note">
+    Dimmed photos belong to someone else. You can send them only to that person.
+  </p>
+{/if}
 <div class="photo-grid">
   {#each photos as photo, index (photo.id)}
     {const position = $derived(order.get(photo.id))}
     <button
-      class={{ chosen: position }}
+      class={{ chosen: position, dimmed: !sendable(photo) }}
       aria-pressed={Boolean(position)}
       aria-label="{photo.kind === 'video' ? 'Video' : 'Photo'} {index + 1}, {new Date(
         photo.takenAt,
       ).toLocaleDateString()}"
-      disabled={!position && full}
+      disabled={!position && (full || !sendable(photo))}
       onclick={() => toggle(photo)}
     >
       <img src="/api/v1/library/{photo.id}/thumbnail" alt="" loading="lazy" />
@@ -102,12 +112,18 @@
 {:else if cursor !== null}
   {#key cursor}<p class="muted" {@attach whenVisible(loadMore)}>Loading…</p>{/key}
 {:else if photos.length === 0}
-  <p class="muted">No photos of yours here.</p>
+  <p class="muted">No photos here.</p>
 {/if}
 
 <style>
   .all {
     margin-bottom: 10px;
+  }
+  .note {
+    margin-bottom: 10px;
+  }
+  .dimmed img {
+    opacity: 0.4;
   }
   .chosen img {
     transform: scale(0.86);

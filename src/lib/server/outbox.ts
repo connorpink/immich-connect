@@ -52,7 +52,7 @@ export async function readOutbox(db: Db, viewer: Viewer): Promise<Outbox> {
     let cursor: string | undefined;
     // Immich sorts by photo date only, so everything is needed to find the latest additions.
     do {
-      const page = await immich.listMyAssets(viewer.immichToken, {
+      const page = await immich.listAssets(viewer.immichToken, {
         ownerId: viewer.immichUserId,
         albumId,
         limit: 1000,
@@ -67,7 +67,7 @@ export async function readOutbox(db: Db, viewer: Viewer): Promise<Outbox> {
       ...notReady,
       ready: true,
       albumId,
-      photos: sorted.slice(0, MAX_PHOTOS_PER_MESSAGE),
+      photos: sorted.slice(0, MAX_PHOTOS_PER_MESSAGE).map((photo) => ({ ...photo, own: true })),
       skipped,
       hasMore: sorted.length > MAX_PHOTOS_PER_MESSAGE || cursor !== undefined,
     };

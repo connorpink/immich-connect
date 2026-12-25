@@ -76,8 +76,8 @@ export const routes: Route[] = [
     query: ['after'],
     response: c.MessagePhotoPage,
   }),
-  route('get', '/library', 'My own Immich photos, newest first', {
-    query: ['cursor', 'limit', 'albumId', 'personId', 'before'],
+  route('get', '/library', 'My own Immich photos, or those of an album or partner, newest first', {
+    query: ['cursor', 'limit', 'albumId', 'personId', 'partnerId', 'mine', 'before'],
     response: c.LibraryPage,
   }),
   route('get', '/library/{id}/thumbnail', 'Thumbnail of a photo in my library', {
@@ -88,6 +88,9 @@ export const routes: Route[] = [
     body: c.CreateAlbumRequest,
     response: c.Created,
     ok: 201,
+  }),
+  route('get', '/library/partners', 'Immich users who share their photos with me as a partner', {
+    response: c.PeopleList,
   }),
   route('get', '/library/people', 'People recognized in my photos', { response: c.FaceList }),
   route('get', '/library/people/{id}/thumbnail', 'Face of a recognized person', {

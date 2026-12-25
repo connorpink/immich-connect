@@ -15,6 +15,7 @@
     MAX_PHOTOS_PER_MESSAGE,
     type LibraryPhoto,
     type Message,
+    type MessagePhoto,
   } from '#lib/contracts.ts';
   import { newId } from '#lib/new-id.ts';
   import { dayLabel, noticeText, timeOfDay } from '#lib/format.ts';
@@ -106,12 +107,27 @@
     return `· Seen by ${readers.map((member) => member.name).join(', ')}`;
   }
 
-  async function allPhotoIds(message: Message): Promise<string[]> {
+  const canSave = (message: Message) => (photo: MessagePhoto) =>
+    message.canSave && message.senderId !== chat.me.id && photo.ownerId === message.senderId;
+
+  /** Says whose photo it is when the sender shared one that is not theirs. */
+  function ownerNote(message: Message): string {
+    const photo = message.photos.find(({ ownerId }) => ownerId !== message.senderId);
+    if (!photo) return '';
+    const name = others.find(({ id }) => id === photo.ownerId)?.name ?? 'Someone';
+    const whose = photo.ownerId === chat.me.id ? 'your' : `${name}’s`;
+    const all = message.photos.every(({ ownerId }) => ownerId !== message.senderId);
+    if (!all) return `Includes ${whose} photos`;
+    const text = `${whose} ${message.photoCount > 1 ? 'photos' : 'photo'}`;
+    return text[0]!.toUpperCase() + text.slice(1);
+  }
+
+  async function savableIds(message: Message): Promise<string[]> {
     const ids: string[] = [];
     let after: number | undefined;
     do {
       const page = await api.messagePhotos(message.id, after);
-      ids.push(...page.photos.map((photo) => photo.id));
+      ids.push(...page.photos.filter(canSave(message)).map((photo) => photo.id));
       after = page.next ?? undefined;
     } while (after !== undefined);
     return ids;
@@ -142,7 +158,17 @@
     if (!confirm(`Unsend ${what} for everyone?`)) return;
     try {
       await api.unsend(message.id);
-      merge([{ ...message, body: '', photos: [], photoCount: 0, canSave: false, unsent: true }]);
+      merge([
+        {
+          ...message,
+          body: '',
+          photos: [],
+          photoCount: 0,
+          canSave: false,
+          saveCount: 0,
+          unsent: true,
+        },
+      ]);
     } catch (cause) {
       error = errorText(cause);
     }
@@ -217,6 +243,7 @@
                   onopen={(index) => (viewing = { message, index })}
                 />
               {/if}
+              {#if ownerNote(message)}<small class="muted">{ownerNote(message)}</small>{/if}
               {#if message.body}<p class="bubble">{message.body}</p>{/if}
             {/if}
             <small class="muted">
@@ -295,7 +322,7 @@
         {/if}
       </ul>
     {/if}
-    {#if attached.length}
+    {#if attached.some((photo) => photo.own)}
       <label class="allow">
         <input
           type="checkbox"
@@ -342,6 +369,7 @@
 {#if picking}
   <PhotoPicker
     selected={attached}
+    other={isGroup ? null : others[0]}
     onpick={(photos) => (attached = photos)}
     onclose={() => (picking = false)}
   />
@@ -350,7 +378,8 @@
   <Gallery
     messageId={viewing.message.id}
     count={viewing.message.photoCount}
-    canSave={viewing.message.canSave && viewing.message.senderId !== chat.me.id}
+    saveCount={viewing.message.senderId === chat.me.id ? 0 : viewing.message.saveCount}
+    canSave={canSave(viewing.message)}
     onsave={() => (saving = viewing!.message)}
     onclose={() => (viewing = null)}
   />
@@ -358,15 +387,15 @@
   <Lightbox
     photos={viewing.message.photos}
     start={viewing.index}
-    canSave={viewing.message.canSave && viewing.message.senderId !== chat.me.id}
+    canSave={canSave(viewing.message)}
     onclose={() => (viewing = null)}
   />
 {/if}
 
 {#if saving}
   <SaveDialog
-    load={() => allPhotoIds(saving!)}
-    count={saving.photoCount}
+    load={() => savableIds(saving!)}
+    count={saving.saveCount}
     onclose={() => (saving = null)}
   />
 {/if}

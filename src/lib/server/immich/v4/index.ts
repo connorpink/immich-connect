@@ -6,6 +6,7 @@ import {
   type ImmichGateway,
   type ImmichSession,
   type ImmichUser,
+  type ListedPhoto,
   type MediaCredential,
   type MediaVariant,
 } from '../gateway.ts';
@@ -16,6 +17,8 @@ import { multipart, readLines, timeOfUuid } from './streams.ts';
 const TIMEOUT_MS = 15_000;
 /** Covers the whole copy, which for a long video can take a while. */
 const UPLOAD_TIMEOUT_MS = 30 * 60_000;
+/** Limits the requests behind one page when a partner has few photos per month. */
+const MONTHS_PER_PAGE = 12;
 /** Shown to the user under "Authorized devices" in Immich. */
 const DEVICE = {
   'user-agent': 'immich-connect',
@@ -42,6 +45,10 @@ export const toAsset = (dto: z.infer<typeof schemas.asset>): ImmichAsset => ({
     !dto.isTrashed &&
     (dto.visibility === 'timeline' || dto.visibility === 'archive'),
 });
+
+/** The timeline gives times in UTC without saying so. */
+const utc = (time: string) =>
+  new Date(/(Z|[+-]\d\d:?\d\d)$/.test(time) ? time : `${time}Z`).toISOString();
 
 function statusToError(status: number, action: string): ImmichError {
   if (status === 401) return new ImmichError('unauthorized', `${action}: not authorized`, status);
@@ -190,7 +197,7 @@ export function createV4Gateway(immichUrl: string): ImmichGateway {
       }
     },
 
-    async listMyAssets(token, { ownerId, cursor, limit, albumId, personId, before }) {
+    async listAssets(token, { ownerId, cursor, limit, albumId, personId, before }) {
       const { assets } = await call('list photos', schemas.assetPage, () =>
         sdk.searchAssets(
           {
@@ -215,12 +222,65 @@ export function createV4Gateway(immichUrl: string): ImmichGateway {
         ),
       );
       // The search also covers partners whose photos are shown in this user's timeline.
-      const mine = assets.items.map(toAsset).filter((asset) => asset.ownerId === ownerId);
+      const wanted = assets.items
+        .map(toAsset)
+        .filter((asset) => !ownerId || asset.ownerId === ownerId);
       return {
-        assets: mine,
+        assets: wanted,
         nextCursor: assets.nextCursor,
-        skipped: assets.items.length - mine.length,
+        skipped: assets.items.length - wanted.length,
       };
+    },
+
+    async listPartners(token) {
+      const partners = await call('list partners', schemas.user.array(), () =>
+        sdk.getPartners({ direction: sdk.PartnerDirection.SharedWith }, options(token)),
+      );
+      return partners.map(toUser);
+    },
+
+    /**
+     * Uses the timeline, because Immich's search leaves out partners whose photos this user keeps
+     * out of their own timeline. It works per month, so the cursor is a month and a position in it.
+     */
+    async listPartnerPhotos(token, { partnerId, cursor, limit, before }) {
+      const scope = { userId: partnerId, visibility: sdk.AssetVisibility.Timeline };
+      const [, from, position = '0'] = /^(\d{4}-\d\d-\d\d)_(\d{1,9})$/.exec(cursor ?? '') ?? [];
+      if (cursor && !from) throw new ImmichError('rejected', 'list partner photos: bad cursor');
+      // Months follow the local time of the photo, which can be up to 14 hours ahead.
+      const latest = before && new Date(Date.parse(before) + 14 * 3_600_000).toISOString();
+      const months = (
+        await call('list partner months', schemas.months, () =>
+          sdk.getTimeBuckets(scope, options(token)),
+        )
+      )
+        .map(({ timeBucket }) => timeBucket)
+        .filter((month) => (!from || month <= from) && (!latest || month <= latest))
+        .sort()
+        .reverse();
+
+      const photos: ListedPhoto[] = [];
+      for (const [index, month] of months.entries()) {
+        if (index === MONTHS_PER_PAGE) return { photos, nextCursor: `${month}_0` };
+        const columns = await call('list partner photos', schemas.month, () =>
+          sdk.getTimeBucket({ ...scope, timeBucket: month }, options(token)),
+        );
+        const all = columns.id
+          .map((id, i): ListedPhoto => ({
+            id,
+            kind: columns.isImage[i] ? 'image' : 'video',
+            durationMs: columns.isImage[i] ? null : columns.duration[i]!,
+            takenAt: utc(columns.fileCreatedAt[i]!),
+          }))
+          .filter((photo) => !before || Date.parse(photo.takenAt) < Date.parse(before));
+        const start = month === from ? Number(position) : 0;
+        const end = start + limit - photos.length;
+        photos.push(...all.slice(start, end));
+        if (end < all.length) return { photos, nextCursor: `${month}_${end}` };
+        if (photos.length === limit)
+          return { photos, nextCursor: months[index + 1] ? `${months[index + 1]}_0` : null };
+      }
+      return { photos, nextCursor: null };
     },
 
     async listAlbums(token) {

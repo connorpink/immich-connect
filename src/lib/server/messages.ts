@@ -12,7 +12,13 @@ import { AppError, notFound } from './errors.ts';
 import { publish } from './events.ts';
 import type { Viewer } from './identity.ts';
 import { describeError, log } from './log.ts';
-import { requireOwnAssets, revokeMessageMedia, sealSecret, sharedLinks } from './media.ts';
+import {
+  requireShareable,
+  revokeMessageMedia,
+  sealSecret,
+  sharedLinks,
+  type PhotoOwner,
+} from './media.ts';
 import { lockConversation, memberIds, requireMember } from './membership.ts';
 import { removeFromOutbox } from './outbox.ts';
 
@@ -40,7 +46,15 @@ export async function loadMessages(db: Db, ids: string[]): Promise<Message[]> {
       .execute(),
     db
       .selectFrom('message_assets')
-      .select((eb) => ['message_id', eb.fn.countAll<number>().as('count')])
+      .innerJoin('messages', 'messages.id', 'message_assets.message_id')
+      .select((eb) => [
+        'message_id',
+        eb.fn.countAll<number>().as('count'),
+        eb.fn
+          .countAll<number>()
+          .filterWhereRef('message_assets.owner_id', '=', 'messages.sender_id')
+          .as('from_sender'),
+      ])
       .where('message_id', 'in', ids)
       .groupBy('message_id')
       .execute(),
@@ -53,6 +67,10 @@ export async function loadMessages(db: Db, ids: string[]): Promise<Message[]> {
     senderName: message.display_name,
     notice: message.notice,
     canSave: message.allow_save && !message.deleted_at,
+    saveCount:
+      message.allow_save && !message.deleted_at
+        ? (counts.find((row) => row.message_id === message.id)?.from_sender ?? 0)
+        : 0,
     clientId: message.client_id,
     body: message.deleted_at ? '' : message.body,
     createdAt: message.created_at.toISOString(),
@@ -68,6 +86,7 @@ export async function loadMessages(db: Db, ids: string[]): Promise<Message[]> {
 
 const toMessagePhoto = (photo: Selectable<Database['message_assets']>): MessagePhoto => ({
   id: photo.id,
+  ownerId: photo.owner_id,
   kind: photo.kind,
   width: photo.width,
   height: photo.height,
@@ -126,16 +145,19 @@ export async function sendMessage(
   conversationId: string,
   input: SendMessageRequest,
 ): Promise<Message> {
-  await requireMember(db, viewer, conversationId);
+  const { kind } = await requireMember(db, viewer, conversationId);
   const repeated = await findByClientId(db, viewer, conversationId, input.clientId);
   if (repeated) return repeated;
 
-  const assets = await requireOwnAssets(viewer, input.assetIds);
+  const other =
+    kind === 'direct' && input.assetIds.length
+      ? await otherPerson(db, viewer, conversationId)
+      : null;
+  const assets = await requireShareable(viewer, other, input.assetIds);
+  const own = assets.filter((asset) => asset.ownerUserId === viewer.userId).map(({ id }) => id);
   const messageId = randomUUID();
   // The link is created first, because a message must never exist without working photos.
-  const grant = assets.length
-    ? await sharedLinks.grant(viewer, input.assetIds, input.allowSave)
-    : null;
+  const grant = own.length ? await sharedLinks.grant(viewer, own, input.allowSave) : null;
   try {
     await db.transaction().execute(async (trx) => {
       await lockConversation(trx, conversationId);
@@ -148,18 +170,18 @@ export async function sendMessage(
           sender_id: viewer.userId,
           client_id: input.clientId,
           body: input.body,
-          allow_save: input.allowSave && assets.length > 0,
+          allow_save: input.allowSave && own.length > 0,
         })
         .returning(['seq', 'created_at'])
         .executeTakeFirstOrThrow();
-      if (grant) {
+      if (assets.length)
         await trx
           .insertInto('message_assets')
           .values(
             assets.map((asset, position) => ({
               message_id: messageId,
               position,
-              owner_id: viewer.userId,
+              owner_id: asset.ownerUserId,
               immich_asset_id: asset.id,
               kind: asset.kind,
               width: asset.width,
@@ -168,6 +190,7 @@ export async function sendMessage(
             })),
           )
           .execute();
+      if (grant)
         await trx
           .insertInto('media_grants')
           .values({
@@ -179,7 +202,6 @@ export async function sendMessage(
             status: 'active',
           })
           .execute();
-      }
       await trx
         .updateTable('conversations')
         .set({ last_message_at: created_at })
@@ -199,9 +221,24 @@ export async function sendMessage(
     if (winner) return winner;
     throw error;
   }
-  if (assets.length) await removeFromOutbox(db, viewer, input.assetIds);
+  if (own.length) await removeFromOutbox(db, viewer, own);
   await publish(db, await memberIds(db, conversationId), { type: 'message', conversationId });
   return (await loadMessages(db, [messageId]))[0]!;
+}
+
+async function otherPerson(
+  db: Db,
+  viewer: Viewer,
+  conversationId: string,
+): Promise<PhotoOwner | null> {
+  const other = await db
+    .selectFrom('conversation_members as member')
+    .innerJoin('identities', 'identities.user_id', 'member.user_id')
+    .select(['member.user_id', 'identities.external_id'])
+    .where('member.conversation_id', '=', conversationId)
+    .where('member.user_id', '<>', viewer.userId)
+    .executeTakeFirst();
+  return other ? { userId: other.user_id, immichUserId: other.external_id } : null;
 }
 
 async function cleanUp(viewer: Viewer, externalId: string) {

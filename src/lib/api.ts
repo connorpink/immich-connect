@@ -31,6 +31,8 @@ const post = (body: unknown): RequestInit => ({
 export interface LibraryFilter {
   albumId?: string;
   personId?: string;
+  partnerId?: string;
+  mine?: 'true';
   before?: string;
 }
 
@@ -67,6 +69,7 @@ export const api = {
     read(c.LibraryPage, `/library${query({ ...options })}`),
   libraryAlbums: async () => (await read(c.AlbumList, '/library/albums')).albums,
   libraryPeople: async () => (await read(c.FaceList, '/library/people')).people,
+  libraryPartners: async () => (await read(c.PeopleList, '/library/partners')).people,
   createAlbum: async (name: string) =>
     (await read(c.Created, '/library/albums', post({ name }))).id,
   savePhoto: async (id: string, albumId?: string) =>

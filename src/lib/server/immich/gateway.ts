@@ -42,6 +42,8 @@ export interface ImmichAlbum {
   shared: boolean;
 }
 
+export type ListedPhoto = Pick<ImmichAsset, 'id' | 'kind' | 'durationMs' | 'takenAt'>;
+
 /** Someone recognized in photos, not a user account. */
 export interface ImmichPerson {
   id: string;
@@ -79,16 +81,29 @@ export interface ImmichGateway {
   listVisibleUsers(token: string): Promise<ImmichUser[]>;
   /** For people already in a conversation. Ignores Immich's privacy setting: never for discovery. */
   isUserActive(token: string, userId: string): Promise<boolean>;
-  /** Newest first. A page can hold fewer than `limit` items even when more follow. */
-  listMyAssets(
+  /**
+   * Newest first, limited to one owner if given. A page can hold fewer than `limit` items even when
+   * more follow.
+   */
+  listAssets(
     token: string,
-    page: { ownerId: string; cursor?: string; limit: number } & AssetFilter,
+    page: { ownerId?: string; cursor?: string; limit: number } & AssetFilter,
   ): Promise<{
     assets: ImmichAsset[];
     nextCursor: string | null;
     /** How many photos of other people were left out of this page. */
     skipped: number;
   }>;
+  /** Users who share their whole timeline with this user. */
+  listPartners(token: string): Promise<ImmichUser[]>;
+  /**
+   * What a partner shares, newest first. Refused by Immich when they are not a partner. A page can
+   * hold fewer than `limit` items even when more follow.
+   */
+  listPartnerPhotos(
+    token: string,
+    page: { partnerId: string; cursor?: string; limit: number; before?: string },
+  ): Promise<{ photos: ListedPhoto[]; nextCursor: string | null }>;
   listAlbums(token: string): Promise<ImmichAlbum[]>;
   findOwnAlbum(token: string, name: string): Promise<string | null>;
   createAlbum(token: string, name: string, description?: string): Promise<string>;

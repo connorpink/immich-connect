@@ -7,6 +7,7 @@
     type Album,
     type FaceList,
     type LibraryPhoto,
+    type Member,
   } from '../contracts.ts';
   import Icon from './Icon.svelte';
   import LibraryGrid from './LibraryGrid.svelte';
@@ -14,17 +15,28 @@
 
   let {
     selected,
+    other = null,
     onpick,
     onclose,
   }: {
     selected: LibraryPhoto[];
+    /** The other person in a direct chat. Their photos can be picked if they are a partner. */
+    other?: Member | null;
     onpick: (photos: LibraryPhoto[]) => void;
     onclose: () => void;
   } = $props();
 
   const chat = getContext<Chat>('chat');
-  const tabs = ['Photos', 'People', 'Albums', 'From Immich'] as const;
-  let tab = $state<(typeof tabs)[number]>('Photos');
+  type Tab = 'Photos' | 'Partner' | 'People' | 'Albums' | 'From Immich';
+  let isPartner = $state(false);
+  const tabs = $derived<Tab[]>([
+    'Photos',
+    ...(isPartner ? (['Partner'] as const) : []),
+    'People',
+    'Albums',
+    'From Immich',
+  ]);
+  let tab = $state<Tab>('Photos');
   // Only the starting value matters: the dialog is created anew each time it opens.
   // svelte-ignore state_referenced_locally
   let chosen = $state.raw<LibraryPhoto[]>([...selected]);
@@ -34,8 +46,16 @@
   let albums = $state.raw<Album[] | null>(null);
   /** The person or album that is open. */
   let opened = $state.raw<{ title: string; filter: LibraryFilter; shared?: boolean } | null>(null);
+  let onlyMine = $state(false);
   let error = $state('');
   let settingUp = $state(false);
+
+  // svelte-ignore state_referenced_locally
+  if (other)
+    api.libraryPartners().then(
+      (partners) => (isPartner = partners.some(({ id }) => id === other.immichUserId)),
+      (cause) => (error = errorText(cause)),
+    );
 
   const matches = (name: string) => name.toLowerCase().includes(find.trim().toLowerCase());
   const endOfDay = $derived.by(() => {
@@ -44,9 +64,17 @@
     return new Date(year!, month! - 1, date! + 1).toISOString();
   });
 
-  function show(next: (typeof tabs)[number]) {
+  const albumGroups = $derived(
+    [true, false].map((own) => ({
+      title: own ? 'Your albums' : 'Shared with you',
+      albums: albums?.filter((album) => album.own === own && matches(album.name)) ?? [],
+    })),
+  );
+
+  function show(next: Tab) {
     tab = next;
     opened = null;
+    onlyMine = false;
     find = '';
     error = '';
     const failed = (cause: unknown) => (error = errorText(cause));
@@ -71,29 +99,55 @@
   }
 </script>
 
-<Modal title="Your photos" wide {onclose}>
+<Modal title="Choose photos" wide {onclose}>
   <div class="tabs" role="tablist" aria-label="Where to look">
     {#each tabs as name (name)}
-      <button role="tab" aria-selected={tab === name} onclick={() => show(name)}>{name}</button>
+      <button role="tab" aria-selected={tab === name} onclick={() => show(name)}>
+        {name === 'Partner' ? `${other?.name}’s photos` : name}
+      </button>
     {/each}
   </div>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 
-  {#if tab === 'Photos'}
+  {#if tab === 'Photos' || tab === 'Partner'}
     <label class="tools">
       Jump to date <input type="date" bind:value={day} />
       {#if day}<button class="link" onclick={() => (day = '')}>Show newest</button>{/if}
     </label>
-    {#key endOfDay}<LibraryGrid filter={{ before: endOfDay }} bind:chosen />{/key}
+    {#if tab === 'Partner'}
+      <p class="muted hint">
+        {other?.name} shares these with you in Immich. You can send them only in this chat. No copy or
+        link is made.
+      </p>
+    {/if}
+    {#key `${tab} ${endOfDay}`}
+      <LibraryGrid
+        filter={{
+          before: endOfDay,
+          partnerId: tab === 'Partner' ? other?.immichUserId : undefined,
+        }}
+        otherId={other?.immichUserId}
+        bind:chosen
+      />
+    {/key}
   {:else if opened}
     <div class="tools">
       <button class="icon-button" aria-label="Back to the list" onclick={() => (opened = null)}>
         <Icon name="back" />
       </button>
       <h3>{opened.title}</h3>
-      {#if opened.shared}<span class="muted">Only your own photos are shown</span>{/if}
+      {#if opened.shared}
+        <label class="mine"><input type="checkbox" bind:checked={onlyMine} /> Only mine</label>
+      {/if}
     </div>
-    <LibraryGrid filter={opened.filter} bind:chosen selectAll />
+    {#key onlyMine}
+      <LibraryGrid
+        filter={{ ...opened.filter, mine: onlyMine ? 'true' : undefined }}
+        otherId={other?.immichUserId}
+        bind:chosen
+        selectAll
+      />
+    {/key}
   {:else if tab === 'People'}
     <input class="find" type="search" placeholder="Find a person" bind:value={find} />
     <div class="cards round">
@@ -112,24 +166,29 @@
     {:else if !people && !error}<p class="muted">Loading…</p>{/if}
   {:else if tab === 'Albums'}
     <input class="find" type="search" placeholder="Find an album" bind:value={find} />
-    <div class="cards">
-      {#each albums?.filter(({ name }) => matches(name)) ?? [] as album (album.id)}
-        <button
-          onclick={() =>
-            (opened = {
-              title: album.name,
-              filter: { albumId: album.id },
-              shared: album.shared,
-            })}
-        >
-          {#if album.coverId}
-            <img src="/api/v1/library/{album.coverId}/thumbnail" alt="" loading="lazy" />
-          {/if}
-          <span>{album.name}</span>
-          <small class="muted">{album.count}</small>
-        </button>
-      {/each}
-    </div>
+    {#each albumGroups as group (group.title)}
+      {#if group.albums.length}
+        <h3 class="group">{group.title}</h3>
+        <div class="cards">
+          {#each group.albums as album (album.id)}
+            <button
+              onclick={() => {
+                onlyMine = false;
+                opened = { title: album.name, filter: { albumId: album.id }, shared: album.shared };
+              }}
+            >
+              {#if album.coverId}
+                <img src="/api/v1/library/{album.coverId}/thumbnail" alt="" loading="lazy" />
+              {/if}
+              <span>{album.name}</span>
+              <small class="muted">
+                {album.count}{album.own && album.shared ? ' · shared' : ''}
+              </small>
+            </button>
+          {/each}
+        </div>
+      {/if}
+    {/each}
     {#if albums?.length === 0}
       <p class="muted">You have no albums in Immich yet.</p>
     {:else if !albums && !error}<p class="muted">Loading…</p>{/if}
@@ -204,6 +263,21 @@
   h3 {
     margin: 0;
     font-size: 1rem;
+  }
+  .group {
+    margin: 18px 0 10px;
+  }
+  .mine {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-inline-start: auto;
+  }
+  .mine input {
+    width: 18px;
+    height: 18px;
+    min-height: 0;
+    accent-color: var(--mine);
   }
   .find {
     width: 100%;

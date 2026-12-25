@@ -24,6 +24,8 @@ export const LoginRequest = z.object({
 export const MessagePhoto = z.object({
   /** Connect's own ID. The Immich asset ID is not given to recipients. */
   id: z.uuid(),
+  /** Not the sender when someone was sent a photo of their own. */
+  ownerId: z.uuid(),
   kind: z.enum(['image', 'video']),
   width: z.number().nullable(),
   height: z.number().nullable(),
@@ -46,6 +48,8 @@ export const Message = z.object({
   photoCount: z.number(),
   /** The sender lets recipients copy the originals to their own Immich library. */
   canSave: z.boolean(),
+  /** How many photos that applies to. Photos already belonging to the recipient do not count. */
+  saveCount: z.number(),
   createdAt: z.iso.datetime(),
   unsent: z.boolean(),
 });
@@ -101,8 +105,12 @@ export const SendMessageRequest = z
 export const MarkReadRequest = z.object({ seq: z.int().min(0) });
 
 export const LibraryPhoto = z.object({
-  /** Immich asset ID, of the user's own photo. */
+  /** Immich asset ID. */
   id: z.uuid(),
+  /** Immich user ID. */
+  ownerId: z.uuid(),
+  /** Photos of someone else can only be sent to that person. */
+  own: z.boolean(),
   kind: z.enum(['image', 'video']),
   durationMs: z.number().nullable(),
   takenAt: z.string(),
@@ -125,7 +133,7 @@ export const Album = z.object({
   name: z.string(),
   count: z.number(),
   coverId: z.uuid().nullable(),
-  /** May contain photos of other people, which cannot be sent. */
+  /** May contain photos of other people. */
   shared: z.boolean(),
   own: z.boolean(),
 });
@@ -159,6 +167,7 @@ export type Person = z.infer<typeof Person>;
 export type Me = z.infer<typeof Me>;
 export type Message = z.infer<typeof Message>;
 export type MessagePhoto = z.infer<typeof MessagePhoto>;
+export type Member = z.infer<typeof Member>;
 export type Conversation = z.infer<typeof Conversation>;
 export type LibraryPhoto = z.infer<typeof LibraryPhoto>;
 export type Album = z.infer<typeof Album>;
