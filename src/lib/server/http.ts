@@ -53,7 +53,11 @@ export function clientAddress(event: Pick<RequestEvent, 'getClientAddress'>): st
 export function errorResponse(error: unknown, requestId: string): Response {
   const respond = (code: ErrorCode, message: string, status: number) =>
     json({ error: { code, message } }, { status, headers: { 'cache-control': 'no-store' } });
-  if (error instanceof AppError) return respond(error.code, error.message, error.status);
+  if (error instanceof AppError)
+    return json(
+      { error: { code: error.code, message: error.message }, ...error.details },
+      { status: error.status, headers: { 'cache-control': 'no-store' } },
+    );
   if (error instanceof ImmichError) {
     if (error.reason === 'unauthorized')
       return respond('unauthenticated', 'Your Immich session has ended. Log in again.', 401);

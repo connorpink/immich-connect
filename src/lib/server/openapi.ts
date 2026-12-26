@@ -11,6 +11,7 @@ interface Route {
   query?: string[];
   ok: number;
   response?: z.ZodType | 'file' | 'events';
+  conflict?: z.ZodType;
   public?: true;
 }
 
@@ -73,6 +74,7 @@ export const routes: Route[] = [
   route('post', '/conversations/{id}/messages', 'Send a message', {
     body: c.SendMessageRequest,
     response: c.Message,
+    conflict: c.AlreadySent,
     ok: 201,
   }),
   route('get', '/conversations/{id}/photos', 'Everything shared in a chat, latest message first', {
@@ -195,6 +197,7 @@ export function buildOpenApi() {
         : {}),
       responses: {
         [r.ok]: { description: 'Success', ...content(r.response) },
+        ...(r.conflict ? { 409: { description: 'Conflict', ...content(r.conflict) } } : {}),
         default: { description: 'Error', ...content(c.ApiError) },
       },
     };

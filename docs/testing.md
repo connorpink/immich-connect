@@ -24,6 +24,7 @@
 - `search.test.ts` covers finding messages and the photos of a chat, and what stays hidden there.
 - `devices.test.ts` covers the list of logins and ending one from another.
 - `edits.test.ts` covers changing sent messages and answering one photo.
+- `retries.test.ts` covers sending again after a lost answer, with and without changes.
 - `migrations.test.ts` upgrades a database that holds data from the first version.
 - `videos.test.ts` covers who gets the original of a video and who only a converted copy.
 - `sessions.test.ts` covers logins that ran out, ended in Immich, or were made with another encryption key.
@@ -33,7 +34,7 @@
 
 ## Browser tests
 
-`phone.test.ts` runs twice, as an Android phone and as an iPhone. `finding.test.ts` and `talking.test.ts` run on those and on a desktop screen, the other files only on the desktop. To run one group: `./scripts/stack.sh e2e --project=iphone`.
+`phone.test.ts` runs twice, as an Android phone and as an iPhone. `finding.test.ts`, `talking.test.ts` and `retrying.test.ts` run on those and on a desktop screen, the other files only on the desktop. To run one group: `./scripts/stack.sh e2e --project=iphone`.
 
 Tests create their own accounts and delete them afterwards.
 

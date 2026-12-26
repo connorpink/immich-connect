@@ -55,6 +55,20 @@ const mutations: Mutation[] = [
     tests: 'groups',
   },
   {
+    name: 'a changed message counts as the one sent before',
+    file: `${S}/messages.ts`,
+    find: `if (onlyText && row.body === input.body) return sent;`,
+    replace: 'return sent;',
+    tests: 'retries',
+  },
+  {
+    name: 'other photos count as a change of text',
+    file: `${S}/messages.ts`,
+    find: `assets.map((asset) => asset.immich_asset_id).join() === input.assetIds.join() &&`,
+    replace: '',
+    tests: 'retries',
+  },
+  {
     name: 'group changes and sending are not serialized',
     file: `${S}/membership.ts`,
     find: `.forUpdate()`,

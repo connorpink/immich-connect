@@ -389,7 +389,7 @@ export async function sendMessage(
   input: SendMessageRequest,
 ): Promise<Message> {
   const { kind } = await requireMember(db, viewer, conversationId);
-  const repeated = await findByClientId(db, viewer, conversationId, input.clientId);
+  const repeated = await findEarlierTry(db, viewer, conversationId, input);
   if (repeated) return repeated;
 
   if (input.replyTo) {
@@ -476,7 +476,7 @@ export async function sendMessage(
   } catch (error) {
     if (grant) await cleanUp(viewer, grant.externalId);
     // Two copies of the same request at once: the other one won.
-    const winner = await findByClientId(db, viewer, conversationId, input.clientId);
+    const winner = await findEarlierTry(db, viewer, conversationId, input);
     if (winner) return winner;
     throw error;
   }
@@ -523,23 +523,60 @@ async function cleanUp(viewer: Viewer, externalId: string) {
   }
 }
 
-/** A message this viewer already sent with the same client ID. */
-async function findByClientId(
+/**
+ * The message an earlier try of the same send created, or null. A client that got no answer cannot
+ * know whether its message arrived, so it sends again with the same `clientId`. If the content is
+ * different by then, this says so: returning the old message would silently drop the change, and
+ * overwriting it would let a delayed first try undo a later one.
+ */
+async function findEarlierTry(
   db: Db,
   viewer: Viewer,
   conversationId: string,
-  clientId: string,
+  input: SendMessageRequest,
 ): Promise<Message | null> {
   const row = await db
     .selectFrom('messages')
-    .select(['id', 'conversation_id'])
+    .select([
+      'id',
+      'conversation_id',
+      'body',
+      'allow_save',
+      'reply_to',
+      'reply_photo',
+      'deleted_at',
+    ])
     .where('sender_id', '=', viewer.userId)
-    .where('client_id', '=', clientId)
+    .where('client_id', '=', input.clientId)
     .executeTakeFirst();
   if (!row) return null;
   if (row.conversation_id !== conversationId)
     throw new AppError('invalid_request', 'This client ID was already used');
-  return (await loadMessages(db, viewer, [row.id]))[0] ?? null;
+  const sent = (await loadMessages(db, viewer, [row.id]))[0];
+  if (!sent) return null;
+
+  const assets = await db
+    .selectFrom('message_assets')
+    .select(['immich_asset_id', 'owner_id'])
+    .where('message_id', '=', row.id)
+    .orderBy('position')
+    .execute();
+  const hasOwn = assets.some(({ owner_id }) => owner_id === viewer.userId);
+  const onlyText =
+    row.deleted_at === null &&
+    assets.map((asset) => asset.immich_asset_id).join() === input.assetIds.join() &&
+    row.allow_save === (input.allowSave && hasOwn) &&
+    row.reply_to === (input.replyTo ?? null) &&
+    // Null as well when that photo was unsent in the meantime.
+    (row.reply_photo === null || row.reply_photo === input.replyPhoto);
+  if (onlyText && row.body === input.body) return sent;
+  throw new AppError(
+    'already_sent',
+    row.deleted_at
+      ? 'This message was already sent, and then unsent. Send again to post it as a new one.'
+      : 'An earlier version of this message was already sent. Unsend that one, or send again to post both.',
+    { sent, onlyText },
+  );
 }
 
 /** Replaces the text. Only the sender can do this. The old text is not kept. */

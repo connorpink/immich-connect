@@ -6,7 +6,7 @@ chat, so nothing carries over from one to the next.
 <script lang="ts">
   import { getContext, onMount, tick, type ComponentProps } from 'svelte';
   import { afterNavigate } from '$app/navigation';
-  import { api, errorText } from '#lib/api.ts';
+  import { AlreadySentError, api, errorText } from '#lib/api.ts';
   import type { Chat } from '#lib/chat.svelte.ts';
   import Avatar from '#lib/components/Avatar.svelte';
   import Gallery from '#lib/components/Gallery.svelte';
@@ -31,8 +31,10 @@ chat, so nothing carries over from one to the next.
     type MessagePhoto,
     type Quote,
     type ReactionEmoji,
+    type SendMessageRequest,
     type SharedPhoto,
   } from '#lib/contracts.ts';
+  import { nextTry } from '#lib/drafts.svelte.ts';
   import { notifications } from '#lib/notifications.svelte.ts';
   import { keepable, keepPhoto } from '#lib/keep.ts';
   import { messageGestures } from '#lib/message-gestures.ts';
@@ -78,8 +80,8 @@ chat, so nothing carries over from one to the next.
   let found = $state<string | null>(null);
   let list: HTMLDivElement;
   let composer: HTMLTextAreaElement;
-  /** Kept when a send fails, so trying again cannot create a second message. */
-  let clientId = newId();
+  /** Photos are not kept when the chat is closed, so a try from before cannot be compared fully. */
+  let triedHere = false;
   let markedSeq = 0;
   /** Everything up to here is loaded. A message of my own can be newer, with a gap before it. */
   let completeSeq = 0;
@@ -228,6 +230,7 @@ chat, so nothing carries over from one to the next.
         reached = known;
       }
       merge(result.messages);
+      settleTry();
       completeSeq = Math.max(completeSeq, result.messages.at(-1)?.seq ?? 0);
       if (away)
         firstNew ??=
@@ -475,28 +478,89 @@ chat, so nothing carries over from one to the next.
     if (sending || (!body && attached.length === 0)) return;
     sending = true;
     error = '';
+    const text = draft;
+    const answered = answering;
+    const request = contentNow();
+    const attempt = nextTry(chat.drafts.getTry(id), body, JSON.stringify(request), newId);
+    // Stored first, so that even closing the app now cannot lead to a second message.
+    chat.drafts.setTry(id, attempt);
+    triedHere = true;
     try {
-      const text = draft;
-      const answered = answering;
-      const assetIds = attached.map((photo) => photo.id);
-      const replyTo = answering?.message.id;
-      const replyPhoto = answering?.photo?.id;
-      merge([await api.send(id, { clientId, body, assetIds, allowSave, replyTo, replyPhoto })]);
+      const sent = await deliver({ clientId: attempt.clientId, ...request });
+      merge([sent]);
+      chat.drafts.setTry(id, null);
       firstNew = null;
-      clientId = newId();
       // What was added while sending belongs to the next message.
       if (answering?.message.id === answered?.message.id && answering?.photo === answered?.photo)
         answering = null;
       if (draft.startsWith(text)) chat.drafts.set(id, draft.slice(text.length).trimStart());
-      attached = attached.filter((photo) => !assetIds.includes(photo.id));
-      if (assetIds.length) void chat.refreshOutbox().catch(() => {});
+      attached = attached.filter((photo) => !request.assetIds.includes(photo.id));
+      if (request.assetIds.length) void chat.refreshOutbox().catch(() => {});
       await scrollToEnd();
     } catch (cause) {
+      if (cause instanceof AlreadySentError) {
+        // Shows what was sent. Everything stays in the box, and sending it again is a new message.
+        merge([cause.answer.sent]);
+        chat.drafts.setTry(id, null);
+      }
       error = errorText(cause);
     } finally {
       sending = false;
     }
   }
+
+  /** What sending would send now. */
+  const contentNow = () => ({
+    body: draft.trim(),
+    assetIds: attached.map((photo) => photo.id),
+    allowSave,
+    replyTo: answering?.message.id,
+    replyPhoto: answering?.photo?.id,
+  });
+
+  /** Sends a message, also when an earlier try arrived without this app knowing. */
+  async function deliver(message: SendMessageRequest): Promise<Message> {
+    try {
+      return await api.send(id, message);
+    } catch (cause) {
+      if (cause instanceof AlreadySentError && cause.answer.onlyText)
+        return api.edit(cause.answer.sent.id, message.body);
+      // The answer got lost, but the live connection has shown the message already.
+      const arrived = arrivedTry();
+      if (arrived) return arrived;
+      throw cause;
+    }
+  }
+
+  /** The message of the last try, if it is here and certainly has the content of that try. */
+  function arrivedTry() {
+    const attempt = chat.drafts.getTry(id);
+    if (!attempt || attempt.mixed) return;
+    return messages.find((m) => m.clientId === attempt.clientId && m.senderId === chat.me.id);
+  }
+
+  /**
+   * Empties the box when a message that seemed to have failed turns out to have arrived. Not if it was
+   * changed since: then sending it changes the message.
+   */
+  function settleTry() {
+    const attempt = chat.drafts.getTry(id);
+    if (sending || !attempt || !arrivedTry()) return;
+    const unchanged = triedHere
+      ? attempt.content === JSON.stringify(contentNow())
+      : attempt.body === draft.trim() && !attached.length;
+    if (!unchanged) return;
+    chat.drafts.setTry(id, null);
+    chat.drafts.set(id, '');
+    attached = [];
+    answering = null;
+  }
+
+  // Emptying the box gives the message up. What is written next is another one.
+  $effect(() => {
+    if (chat.drafts.ready && !sending && !draft.trim() && !attached.length)
+      chat.drafts.setTry(id, null);
+  });
 
   async function unsend(message: Message) {
     const what = message.photos.length ? 'this message and its photos' : 'this message';

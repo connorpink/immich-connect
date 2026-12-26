@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const phone = /(phone|finding|talking)\.test\.ts/;
+const phone = /(phone|finding|talking|retrying)\.test\.ts/;
 
 export default defineConfig({
   testDir: 'tests/e2e',

@@ -153,7 +153,10 @@ export const Created = z.object({ id: z.uuid() });
 
 export const SendMessageRequest = z
   .object({
-    /** Chosen by the client. Sending the same one twice creates one message. */
+    /**
+     * Chosen by the client. Sending the same one twice creates one message. With different content the
+     * second time, the answer is `AlreadySent`.
+     */
     clientId: z.uuid(),
     body: Text.trim().max(MAX_MESSAGE_LENGTH).default(''),
     assetIds: z.array(z.uuid()).max(MAX_PHOTOS_PER_MESSAGE).default([]),
@@ -277,6 +280,13 @@ export const PushSubscriptionRequest = z.object({
 export const MuteRequest = z.object({ muted: z.boolean() });
 /** The body of every failed request. `message` is safe to show. */
 export const ApiError = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
+/** The answer to a second send with the same `clientId` but different content. Nothing was changed. */
+export const AlreadySent = ApiError.extend({
+  /** The message that exists. */
+  sent: Message,
+  /** Only the text differs, so editing that message leads to what was asked for. */
+  onlyText: z.boolean(),
+});
 
 /** Sent over GET /api/v1/events. Carries IDs only; clients then fetch what they may see. */
 export const LiveEvent = z.discriminatedUnion('type', [
