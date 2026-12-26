@@ -74,6 +74,9 @@ export const api = {
   subscribePush: (subscription: PushSubscriptionJSON) =>
     request('/push/subscription', { ...post(subscription), method: 'PUT' }),
   unsubscribePush: () => request('/push/subscription', { method: 'DELETE' }),
+  message: (id: string) => read(c.Message, `/messages/${id}`),
+  react: (id: string, emoji: c.ReactionEmoji | null) =>
+    read(c.Message, `/messages/${id}/reaction`, { ...post({ emoji }), method: 'PUT' }),
   unsend: (id: string) => request(`/messages/${id}`, { method: 'DELETE' }),
   messagePhotos: (id: string, after?: number) =>
     read(c.MessagePhotoPage, `/messages/${id}/photos${query({ after })}`),

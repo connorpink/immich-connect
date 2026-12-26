@@ -67,8 +67,16 @@ export interface Database {
     notice: Notice | null;
     /** The sender lets recipients copy the original files. */
     allow_save: Generated<boolean>;
+    reply_to: string | null;
     created_at: Timestamp;
     deleted_at: Date | null;
+  };
+  /** One row per person and message. */
+  message_reactions: {
+    message_id: string;
+    user_id: string;
+    emoji: string;
+    created_at: Timestamp;
   };
   message_assets: {
     id: Generated<string>;

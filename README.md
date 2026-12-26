@@ -10,6 +10,12 @@ A self-hosted companion app for [Immich](https://immich.app). People on the same
 
 **Status:** early.
 
+## Why this exists
+
+Our photos are all in Immich, but talking about them happened somewhere else. To send someone a picture, I had to download it and upload it again to a chat app, which made one more copy of it. Immich has shared albums, partner sharing and links, and they are good at giving access. What I missed was the simple thing: pick a photo, send it to one person, say something about it, and get an answer.
+
+This belongs in Immich itself. The Immich team could add it, and most likely will one day. Until then, Connect lets me do what I would like to do, with the Immich I already run. That is also why it is built as an addition and not a fork: it leaves Immich as it is, refers to photos instead of copying them, and can be removed again without a trace in your library beyond what you chose to save.
+
 ## Supported Immich versions
 
 | Immich      | Works                                                     |
@@ -28,10 +34,12 @@ Connect checks the version while running. With an unsupported one, login and pho
 - Find your photos by date, person or album, or choose them in the Immich app
 - Talk about photos a partner shares with you, or from a shared album, by sending them back to their owner without making a copy
 - Share up to 500 of your own photos or videos per message, and unsend them
+- Reply to a message, and react to it
+- View photos full screen: swipe, pinch to zoom, and see full resolution if the sender allows saving
 - Install it on a phone like an app, with notifications and an unread count on its icon
-- Save photos others shared to your own Immich library or album, if the sender allows it
+- Save photos others shared to your own Immich library or album, if the sender allows it, and add photos you sent to an album
 
-Not there yet: friend requests, replies, reactions and galleries.
+Not there yet: friend requests, and a gallery of everything shared in a chat.
 
 Connect is **not** end-to-end encrypted. Whoever runs the server can read messages.
 
@@ -135,6 +143,10 @@ Open Connect in the browser and add it to the home screen:
 - **Android:** in Chrome, tap Install in the chat list, or "Add to Home screen" in the menu.
 
 This needs HTTPS. Without a connection, the app opens but shows no chats: messages and photos are never stored on the device.
+
+### Messages and photos
+
+Hold a message to react, reply, save its photos or unsend it. Pull it to the right to reply at once. On a computer, use the three dots next to it. In an open photo, pinch or double tap to zoom, tap to hide the buttons, and pull down to close.
 
 ### Notifications
 

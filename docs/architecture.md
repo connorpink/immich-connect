@@ -16,7 +16,7 @@ One Node process serves the web app, the JSON API under `/api/v1` and the media 
 | `src/lib/server/identity.ts`                   | Sessions, and rechecking them with Immich                    |
 | `src/lib/server/membership.ts`                 | The one check of who is in a chat, and since when            |
 | `src/lib/server/conversations.ts`, `groups.ts` | Direct chats, groups and who belongs to them                 |
-| `src/lib/server/messages.ts`                   | Sending, listing and unsending messages                      |
+| `src/lib/server/messages.ts`                   | Messages, replies and reactions                              |
 | `src/lib/server/people.ts`                     | Whom a user may find                                         |
 | `src/lib/server/media.ts`                      | Who may see or save a shared photo, and how it is fetched    |
 | `src/lib/server/outbox.ts`                     | Photos collected in the Immich app, waiting to be sent       |
@@ -51,7 +51,7 @@ One request to Immich checks all photos of a message for locking, and its answer
 
 ## Saving a photo
 
-After the same checks, and if the sender allowed it, Connect streams the original from the sender's link straight into an upload with the recipient's session. The browser sends one request per photo, three at a time, so it can show progress. Immich reports a photo the recipient already has as a duplicate; Connect then only adds it to the chosen album. A copy that breaks off halfway is not kept.
+A photo that already belongs to the user only joins the chosen album. For others, after the same checks and if the sender allowed it, Connect streams the original from the sender's link straight into an upload with the recipient's session. The browser sends one request per photo, three at a time, so it can show progress. Immich reports a photo the recipient already has as a duplicate; Connect then only adds it to the chosen album. A copy that breaks off halfway is not kept.
 
 ## Order in "Send with Connect"
 

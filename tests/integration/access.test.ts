@@ -72,6 +72,8 @@ describe('someone who is not in the chat', () => {
     ],
     'POST /conversations/{id}/read': () => [{ id: ids.group! }, { seq: 1 }],
     'DELETE /messages/{id}': () => [{ id: ids.message! }],
+    'GET /messages/{id}': () => [{ id: ids.message! }],
+    'PUT /messages/{id}/reaction': () => [{ id: ids.message! }, { emoji: '👍' }],
     'GET /messages/{id}/photos': () => [{ id: ids.message! }],
     'GET /media/{id}/{variant}': () => [{ id: ids.photo!, variant: 'preview' }],
     'POST /media/{id}/save': () => [{ id: ids.photo! }, {}],
@@ -98,10 +100,16 @@ describe('someone who is not in the chat', () => {
     expect(await eve.client.code(method, missing, json)).toBe(404);
   });
 
+  it('cannot open the sharp version either', async () => {
+    expect(await eve.client.code('GET', `/media/${ids.photo}/full`)).toBe(404);
+    expect(await ben.client.code('GET', `/media/${ids.photo}/full`)).toBe(200);
+  });
+
   it('changed nothing', async () => {
     const { conversations } = await ben.client.json('/conversations');
     expect(conversations).toMatchObject([{ id: ids.group, title: 'Private' }]);
     expect(conversations[0].members).toHaveLength(2);
+    expect(conversations[0].lastMessage.reactions).toEqual([]);
     expect((await eve.client.json('/conversations')).conversations).toEqual([]);
     expect((await eve.client.json('/library')).photos).toEqual([]);
     expect(await ben.client.code('GET', `/media/${ids.photo}/preview`)).toBe(200);

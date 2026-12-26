@@ -139,9 +139,9 @@ describe('share links', () => {
   it('hands over the untouched original only when the link allows it', async () => {
     const photo = await upload();
     const closed = await gateway.createShare(alice.token, [photo]);
-    await expect(gateway.openOriginal(closed.key, photo)).rejects.toThrow();
+    await expect(gateway.openOriginal({ type: 'share', key: closed.key }, photo)).rejects.toThrow();
     const open = await gateway.createShare(alice.token, [photo], { originals: true });
-    const file = await gateway.openOriginal(open.key, photo);
+    const file = await gateway.openOriginal({ type: 'share', key: open.key }, photo);
     expect(file.fileName).toBe('throwaway.jpg');
     const bytes = Buffer.from(await file.response.arrayBuffer());
     const { checksum } = await sdk.getAssetInfo({ id: photo }, raw(alice.token));
@@ -149,8 +149,14 @@ describe('share links', () => {
 
     // Uploading it for Bob makes one copy, however often it is done.
     const copies = [
-      await gateway.upload(bob.token, await gateway.openOriginal(open.key, photo)),
-      await gateway.upload(bob.token, await gateway.openOriginal(open.key, photo)),
+      await gateway.upload(
+        bob.token,
+        await gateway.openOriginal({ type: 'share', key: open.key }, photo),
+      ),
+      await gateway.upload(
+        bob.token,
+        await gateway.openOriginal({ type: 'share', key: open.key }, photo),
+      ),
     ];
     expect(copies.map((copy) => copy.duplicate)).toEqual([false, true]);
     expect(copies[1]!.id).toBe(copies[0]!.id);

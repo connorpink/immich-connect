@@ -16,7 +16,8 @@
 - `access.test.ts` tries every route without a login, and every route with an ID as an outsider. It takes the list from the API description, so a new route without a case fails.
 - `chat.test.ts` covers login, messages and invalid input.
 - `groups.test.ts` covers joining, leaving, removal and what each person may still see.
-- `save.test.ts` covers copying originals, duplicates, the trash, full storage and refusals.
+- `replies.test.ts` covers replies and reactions, and what they reveal of unsent and older messages.
+- `save.test.ts` covers copying originals, adding my own to an album, who gets the sharp version, duplicates, the trash, full storage and refusals.
 - `data-safety.test.ts` uses every feature, then checks that no photo or album changed and that Connect sent Immich only expected requests.
 - `resilience.test.ts` starts a second Connect behind a proxy that breaks Immich on demand: outages, broken downloads, malformed answers. It also checks settings and that logs hold no secrets.
 - `push.test.ts` starts a second Connect and an imitation of a push service. It decrypts what arrives and checks who gets a notification, what it reveals and where the server may send. It waits for the recheck interval too.
@@ -38,9 +39,11 @@ A test that cannot fail proves nothing. `stack.sh mutate` copies the code, remov
 ## Not covered
 
 - Authentik itself. Dex stands in for it.
+- Pinching with real touches in Safari's engine. There the tests send the same events by script; in Chromium they also use real touches.
 - Video decoding, because headless Chromium lacks the codec. The test checks that byte ranges are served.
 - CI on GitHub runs only the first two rows. Run the others before a release.
 - The push services of Apple, Google and Mozilla, and tapping a notification on a real phone. The browser tests imitate both, on Android only.
+- HEIC photos in Safari. Only the choice of who gets them is tested.
 - Firefox, and real phones. `phone.test.ts` runs in the engines of Chrome and Safari with a phone's screen, but the on-screen keyboard, installing on iOS and the space around the camera are only imitated. Try those by hand on an iPhone and an Android phone after changing them.
 - What a screen reader user experiences; the automated checks find only some problems.
 - Load, and several Connect processes at once.

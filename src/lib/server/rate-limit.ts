@@ -31,5 +31,7 @@ export const loginLimiter = {
 };
 /** Messages per user and minute. */
 export const sendLimiter = new RateLimiter(60, 60_000);
+/** Reactions per user and minute. */
+export const reactionLimiter = new RateLimiter(120, 60_000);
 /** Saved photos per user and minute. High, because a whole album is saved one by one. */
 export const saveLimiter = new RateLimiter(600, 60_000);

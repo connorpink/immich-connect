@@ -79,6 +79,16 @@ it('leaves every photo exactly as it was', async () => {
     albumId: album.id,
   });
   expect(saving).toEqual({ result: 'saved' });
+  expect(await media(ben, message.photos[0].id, 'full')).toBe(200);
+  await ben.client.json(`/messages/${message.id}/reaction`, {
+    method: 'PUT',
+    json: { emoji: '👍' },
+  });
+  await send(ben, direct, { body: 'Thanks', replyTo: message.id });
+  const kept = await ann.client.post('/library/albums', { name: 'Sent' });
+  expect(
+    await ann.client.post(`/media/${message.photos[0].id}/save`, { albumId: kept.id }),
+  ).toEqual({ result: 'added' });
   expect(await ann.client.code('DELETE', `/messages/${message.id}`)).toBe(204);
   // Commenting on a partner's photo
   await sdk.createPartner({ partnerCreateDto: { sharedWithId: ben.immichId } }, as);
@@ -94,6 +104,10 @@ it('leaves every photo exactly as it was', async () => {
   const comment = await send(ben, direct, { body: 'Lovely', assetIds: [hers[0].id] });
   expect((await ben.client.json('/outbox')).photos).toEqual([]);
   for (const person of [ann, ben]) expect(await media(person, comment.photos[0].id)).toBe(200);
+  const copied = await ben.client.post(`/media/${comment.photos[0].id}/save`, {
+    albumId: album.id,
+  });
+  expect(['saved', 'already']).toContain(copied.result);
   expect(await ben.client.code('DELETE', `/messages/${comment.id}`)).toBe(204);
   // An emptied group, a second login and a logout
   await send(ann, group, { assetIds: [ann.photos[1]!] });
@@ -108,7 +122,11 @@ it('leaves every photo exactly as it was', async () => {
   expect({ ann: await photosOf(ann), ben: await photosOf(ben) }).toEqual(before);
   expect(await albumOf(ann, family.id)).toEqual([...ann.photos].sort());
   const mine = await sdk.getAllAlbums({}, as);
-  expect(mine.map((item) => item.albumName).sort()).toEqual(['Family', 'Send with Connect']);
+  expect(mine.map((item) => item.albumName).sort()).toEqual([
+    'Family',
+    'Send with Connect',
+    'Sent',
+  ]);
 
   // Checked against its own short list, not the one Connect uses, so that a mistake shows up.
   const changing = [...new Set(sent)].filter((line) => !line.startsWith('GET ')).sort();

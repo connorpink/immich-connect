@@ -94,7 +94,13 @@ export type TestPerson = Awaited<ReturnType<typeof createPerson>>;
 export async function send(
   person: TestPerson,
   conversationId: string,
-  message: { body?: string; assetIds?: string[]; clientId?: string; allowSave?: boolean },
+  message: {
+    body?: string;
+    assetIds?: string[];
+    clientId?: string;
+    allowSave?: boolean;
+    replyTo?: string;
+  },
 ) {
   return person.client.post(`/conversations/${conversationId}/messages`, {
     clientId: randomUUID(),

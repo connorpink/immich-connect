@@ -10,8 +10,8 @@ Connect is **not** end-to-end encrypted. The server's operator can read messages
 | Guessed photo IDs            | Photos open by Connect's own ID and only for members. Immich IDs do not work there                                                                  |
 | Impersonation                | The sender comes from the session, never from the request                                                                                           |
 | Sharing someone else's photo | Immich must confirm that the sender owns it. The one exception: a photo may be sent back to its owner in a direct chat                              |
-| Late arrivals in a group     | New members, and people who return, see only what is sent after they join                                                                           |
-| Unwanted copies              | Originals are available only if the sender allowed saving for that message. Otherwise the link itself refuses them                                  |
+| Late arrivals in a group     | New members, and people who return, see only what is sent after they join. A reply does not show them an older message                              |
+| Unwanted copies              | Originals, also for zooming in, are available only if the sender allowed saving for that message. Otherwise the link itself refuses them            |
 | Stolen database              | Immich tokens and link keys are encrypted (AES-256-GCM) with a key kept outside it. Cookies are stored as hashes. Message text is **not** encrypted |
 | Stolen cookie                | `HttpOnly`, `SameSite=Lax`; with HTTPS also `Secure` and `__Host-`. It never contains the Immich token                                              |
 | Requests from other sites    | Every write checks the `Origin` header                                                                                                              |
@@ -30,24 +30,24 @@ Connect changes a user's Immich library only in these ways:
 
 - It creates and deletes its own share links.
 - If the user turns it on, it creates the "Send with Connect" album and takes sent photos out of it. That includes photos of others that the user put there.
-- When the user saves a photo, it uploads a copy, and can create an album or add to one the user owns.
+- When the user saves a photo, it uploads a copy, and can create an album or add to one the user owns. A photo that is already theirs only joins the album.
 
 ## Photos of a partner or from a shared album
 
-These can be sent only to the person who owns them, in a direct chat. Both people can already see such a photo in Immich, so Connect creates no share link and opens it with each viewer's own Immich session. Immich then decides every time. Groups are excluded, even with only the owner in them.
+These can be sent only to the person who owns them, in a direct chat. Both people can already see such a photo in Immich, so Connect creates no share link and opens it with each viewer's own Immich session. Immich then decides every time. The sender can also save a copy of it, as Immich lets them download it anyway. Groups are excluded, even with only the owner in them.
 
 ## When access ends
 
-| Event                                                      | Effect                                                                            |
-| ---------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| Logout                                                     | At once, in Connect and Immich                                                    |
-| Session ended in Immich, password changed, account deleted | Within about 30 seconds, plus up to 20 for an open live connection                |
-| Notifications turned off, or logged out                    | At once. After a session ended in Immich, within about 30 seconds                 |
-| Message unsent                                             | At once. The Immich link is deleted too. Copies that recipients saved stay theirs |
-| Removed from a group, or left it                           | At once. When the last member leaves, all links of the group are deleted          |
-| Link deleted in Immich                                     | At once                                                                           |
-| Partner sharing ended, or left the shared album            | At once, for photos sent back to their owner. The owner still sees them           |
-| Photo locked, or its owner deleted                         | Within about 30 seconds of someone opening it                                     |
+| Event                                                      | Effect                                                                                                           |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Logout                                                     | At once, in Connect and Immich                                                                                   |
+| Session ended in Immich, password changed, account deleted | Within about 30 seconds, plus up to 20 for an open live connection                                               |
+| Notifications turned off, or logged out                    | At once. After a session ended in Immich, within about 30 seconds                                                |
+| Message unsent                                             | At once. The Immich link is deleted too, and replies no longer show it. Copies that recipients saved stay theirs |
+| Removed from a group, or left it                           | At once. When the last member leaves, all links of the group are deleted                                         |
+| Link deleted in Immich                                     | At once                                                                                                          |
+| Partner sharing ended, or left the shared album            | At once, for photos sent back to their owner. The owner still sees them                                          |
+| Photo locked, or its owner deleted                         | Within about 30 seconds of someone opening it                                                                    |
 
 Browsers may keep a photo they already showed for up to 5 minutes.
 

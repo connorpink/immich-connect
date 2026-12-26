@@ -19,6 +19,10 @@ One of the icons drawn in this file. Always decorative: the button around it car
     bell: 'M6 17V11a6 6 0 0 1 12 0v6l1.5 1.5h-15zM10 21h4',
     'bell-off': 'M6 17V11a6 6 0 0 1 12 0v6l1.5 1.5h-15zM10 21h4M4 4l16 16',
     check: 'M5 12l5 5 9-10',
+    more: 'M5 12h.01M12 12h.01M19 12h.01',
+    reply: 'M10 6l-6 6 6 6M4 12h9a7 7 0 0 1 7 7',
+    copy: 'M9 9h11v11H9zM15 9V4H4v11h5',
+    album: 'M4 8h16v12H4zM7 4h10M12 11v6M9 14h6',
   };
   export type IconName = keyof typeof paths;
 </script>
@@ -33,7 +37,7 @@ One of the icons drawn in this file. Always decorative: the button around it car
   viewBox="0 0 24 24"
   fill={name === 'play' ? 'currentColor' : 'none'}
   stroke="currentColor"
-  stroke-width="1.8"
+  stroke-width={name === 'more' ? 3 : 1.8}
   stroke-linecap="round"
   stroke-linejoin="round"
   aria-hidden="true"

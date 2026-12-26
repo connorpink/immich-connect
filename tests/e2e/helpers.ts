@@ -1,4 +1,4 @@
-import { expect, type Browser, type Page } from '@playwright/test';
+import { expect, type Browser, type Locator, type Page } from '@playwright/test';
 
 const password = process.env.TEST_PASSWORD!;
 
@@ -38,3 +38,48 @@ export const openChat = async (page: Page, name: string) => {
   await page.getByRole('dialog').getByRole('button', { name, exact: true }).click();
   await expect(page.getByRole('heading', { name })).toBeVisible();
 };
+
+/** Opens the options of a message and picks one. */
+export const choose = async (message: Locator, option: string) => {
+  await message.hover();
+  await message.getByRole('button', { name: 'Message options' }).click();
+  await message
+    .page()
+    .getByRole('dialog', { name: 'Message options' })
+    .getByRole('button', { name: option })
+    .click();
+};
+
+type Spot = [x: number, y: number];
+/**
+ * Moves fingers across an element: one list of spots per finger, all of the same length. `hold` keeps
+ * them down at the start. Both engines get the same events; phone.test.ts also uses real touches,
+ * which only Chromium can imitate.
+ */
+export const touch = (target: Locator, fingers: Spot[][], hold = 0) =>
+  target.evaluate(
+    async (node, { fingers, hold }) => {
+      const fire = (type: string, step: number) =>
+        fingers.forEach((spots, id) => {
+          const [clientX, clientY] = spots[step]!;
+          node.dispatchEvent(
+            new PointerEvent(type, {
+              pointerId: id + 10,
+              pointerType: 'touch',
+              isPrimary: id === 0,
+              button: type === 'pointermove' ? -1 : 0,
+              clientX,
+              clientY,
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+        });
+      const last = fingers[0]!.length - 1;
+      fire('pointerdown', 0);
+      if (hold) await new Promise((resolve) => setTimeout(resolve, hold));
+      for (let step = 1; step <= last; step++) fire('pointermove', step);
+      fire('pointerup', last);
+    },
+    { fingers, hold },
+  );

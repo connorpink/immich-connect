@@ -30,6 +30,7 @@ Based on the source of Immich 4.0.1, compared with 3.4.3. "Tested" means a test 
 - A photo can be taken out of a link without replacing the link. _Tested._
 - Search cannot sort by when a photo joined an album. `POST /sync/stream` with `AlbumToAssetsV1` lists every album entry with a version 7 UUID, which contains that time. _Tested._
 - A photo of someone else can join an album only through a shared album or partner sharing. Saving therefore needs a copy.
+- `size=fullsize` of a photo redirects unless the administrator turned on full-size images: to the original for its viewers, to the preview for a link. A partner may download originals. _Tested._
 - `POST /assets` answers `duplicate` with the existing ID when the user already has the file, also when it is in their trash. A full quota gives status 400. _Tested._
 - No way was found to add an action to Immich's menus. Its "Share" action hands over copies of the files, and "Share link" creates a public link. Adding to an album hands over references privately.
 

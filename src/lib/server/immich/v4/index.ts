@@ -13,6 +13,7 @@ import {
   type MediaVariant,
 } from '../gateway.ts';
 import { restrictedFetch } from './allowed.ts';
+import { canShow } from './can-show.ts';
 import * as schemas from './schemas.ts';
 import { multipart, readLines, timeOfUuid } from './streams.ts';
 
@@ -87,6 +88,12 @@ async function perform<T>(action: string, run: () => Promise<T>): Promise<T> {
   }
 }
 
+/** In a header, not the URL, so the key stays out of access logs. */
+const authorize = (credential: MediaCredential): Record<string, string> =>
+  credential.type === 'share'
+    ? { 'x-immich-share-key': credential.key }
+    : { authorization: `Bearer ${credential.token}` };
+
 /** Creates the adapter. `immichUrl` is without /api. */
 export function createV4Gateway(immichUrl: string): ImmichGateway {
   const baseUrl = `${immichUrl}/api`;
@@ -129,7 +136,7 @@ export function createV4Gateway(immichUrl: string): ImmichGateway {
         },
         body: json ? JSON.stringify(json) : undefined,
         signal: controller.signal,
-        // A redirect would lead to the original file, which Connect never serves.
+        // A redirect can lead to the original file, which not everyone may have.
         redirect: 'manual',
       });
     } catch {
@@ -402,8 +409,8 @@ export function createV4Gateway(immichUrl: string): ImmichGateway {
       );
     },
 
-    async openOriginal(shareKey, assetId) {
-      const headers = { 'x-immich-share-key': shareKey };
+    async openOriginal(credential, assetId) {
+      const headers = authorize(credential);
       const details = await call('read original', schemas.original, () =>
         sdk.getAssetInfo({ id: assetId }, { ...options(), headers: { ...DEVICE, ...headers } }),
       );
@@ -476,13 +483,25 @@ export function createV4Gateway(immichUrl: string): ImmichGateway {
         variant === 'video'
           ? `/assets/${id}/video/playback`
           : `/assets/${id}/thumbnail?size=${variant}`;
-      // In a header, not the URL, so the key stays out of access logs.
-      const headers: Record<string, string> =
-        credential.type === 'share'
-          ? { 'x-immich-share-key': credential.key }
-          : { authorization: `Bearer ${credential.token}` };
+      const headers = authorize(credential);
       if (range) headers.range = range;
       return openFile(path, headers);
+    },
+
+    async openFull(credential, assetId, accept) {
+      const path = `/assets/${encodeURIComponent(assetId)}`;
+      const headers = authorize(credential);
+      // Links always show a photo as it was edited in Immich. Logins must ask for that.
+      try {
+        return await openFile(`${path}/thumbnail?size=fullsize&edited=true`, headers);
+      } catch (error) {
+        // Immich answers with a redirect when it made no such version, which is the default.
+        if (!(error instanceof ImmichError) || error.reason !== 'rejected') throw error;
+      }
+      const original = await openFile(`${path}/original?edited=true`, headers);
+      if (canShow(original.headers.get('content-type') ?? '', accept)) return original;
+      await original.body?.cancel();
+      return null;
     },
 
     async openAvatar(token, userId) {

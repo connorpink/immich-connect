@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { createPerson, send, type TestPerson } from '../integration/people.ts';
-import { openChat, signIn } from './helpers.ts';
+import { choose, openChat, signIn, touch } from './helpers.ts';
 
 let ann: TestPerson;
 let ben: TestPerson;
@@ -62,6 +62,7 @@ test('every screen fits', async ({ browser }) => {
   }
   await page.getByRole('button', { name: 'Close' }).click();
   await page.getByRole('button', { name: 'Open photo' }).first().click();
+  await expect(page.getByRole('dialog').locator('.current img')).toBeVisible();
   await expectFits(page, 'photo');
   expect(problems).toEqual([]);
 });
@@ -174,33 +175,23 @@ test('swiping moves between photos and closes them', async ({ browser }) => {
   const { page, problems } = await signIn(browser, ben.email, 'password');
   await openChat(page, ann.name);
   await page.getByRole('button', { name: 'Open photo' }).first().click();
-  const photo = page.getByRole('dialog').locator('img');
+  const photo = page.getByRole('dialog').locator('.current img');
   const source = () => photo.getAttribute('src');
-  const swipe = (x: number, y: number, fingers = 1) =>
-    photo.evaluate(
-      (node, { x, y, fingers }) => {
-        const fire = (type: string, clientX: number, clientY: number) => {
-          const touches = Array.from({ length: fingers }, () => ({ clientX, clientY }));
-          const event = new Event(type, { bubbles: true, cancelable: true });
-          Object.assign(event, {
-            touches: type === 'touchend' ? [] : touches,
-            changedTouches: touches,
-          });
-          node.dispatchEvent(event);
-        };
-        fire('touchstart', 200, 300);
-        fire('touchmove', 200 + x / 2, 300 + y / 2);
-        fire('touchend', 200 + x, 300 + y);
-      },
-      { x, y, fingers },
-    );
+  const swipe = (x: number, y: number) =>
+    touch(photo, [
+      [
+        [200, 300],
+        [200 + x / 2, 300 + y / 2],
+        [200 + x, 300 + y],
+      ],
+    ]);
 
+  await expect(page.getByText('1 / 3')).toBeVisible();
   const first = await source();
   await swipe(-120, 10);
   await expect.poll(source).not.toBe(first);
   const second = await source();
   await swipe(-30, 0); // Too short.
-  await swipe(-120, 0, 2); // Two fingers zoom.
   await swipe(20, -150); // Up does nothing.
   expect(await source()).toBe(second);
   await swipe(120, 0);
@@ -212,6 +203,258 @@ test('swiping moves between photos and closes them', async ({ browser }) => {
   expect(problems).toEqual([]);
 });
 
+/** How much the open photo is enlarged, and where it was moved. */
+const viewOf = (page: Page) =>
+  page
+    .getByRole('dialog')
+    .locator('.current img')
+    .evaluate((node) => {
+      const { a, e, f } = new DOMMatrix(getComputedStyle(node).transform);
+      return { scale: a, x: e, y: f };
+    });
+
+test('zooming into a photo enlarges only the photo', async ({ browser }) => {
+  const { page, problems } = await signIn(browser, ben.email, 'password');
+  // The test photos are small. Pretending otherwise makes the viewer ask for the full version.
+  await page.route(/\/messages(\?.*)?$/, async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const response = await route.fetch();
+    const body = await response.json();
+    for (const message of body.messages)
+      for (const photo of message.photos) Object.assign(photo, { width: 4000, height: 3000 });
+    await route.fulfill({ response, json: body });
+  });
+  await page.getByRole('link', { name: new RegExp(ann.name) }).click();
+  await expect(newest(page)).toBeVisible();
+  await page.getByRole('button', { name: 'Open photo' }).first().click();
+  const photo = page.getByRole('dialog').locator('.current img');
+  await expect(photo).toHaveJSProperty('complete', true);
+  const scale = async () => (await viewOf(page)).scale;
+  const { width, height } = page.viewportSize()!;
+  const [x, y] = [width / 2, height / 2];
+  const first = await photo.getAttribute('src');
+  const full = page.waitForResponse(/\/full$/);
+
+  // Two fingers spread to three times their distance.
+  await touch(photo, [
+    [
+      [x - 30, y],
+      [x - 60, y],
+      [x - 90, y],
+    ],
+    [
+      [x + 30, y],
+      [x + 60, y],
+      [x + 90, y],
+    ],
+  ]);
+  await expect.poll(scale).toBeCloseTo(3, 1);
+  expect((await full).status()).toBe(200);
+  await expect(photo).toHaveAttribute('src', first!.replace('preview', 'full'));
+  // The page itself and its buttons keep their size.
+  expect(await page.evaluate(() => visualViewport!.scale)).toBeCloseTo(1, 2);
+
+  // One finger now moves the photo instead of turning the page or closing it.
+  const before = await viewOf(page);
+  await touch(photo, [
+    [
+      [x, y],
+      [x - 50, y],
+      [x - 100, y],
+    ],
+  ]);
+  await expect.poll(async () => (await viewOf(page)).x).toBeLessThan(before.x - 80);
+  await touch(photo, [
+    [
+      [x, y],
+      [x, y + 100],
+      [x, y + 200],
+    ],
+  ]);
+  await expect(page.getByText('1 / 3')).toBeAttached();
+
+  // Squeezing goes back to the whole photo.
+  await touch(photo, [
+    [
+      [x - 150, y],
+      [x - 60, y],
+      [x - 10, y],
+    ],
+    [
+      [x + 150, y],
+      [x + 60, y],
+      [x + 10, y],
+    ],
+  ]);
+  await expect.poll(() => viewOf(page)).toEqual({ scale: 1, x: 0, y: 0 });
+
+  // A double tap zooms in on that spot, another one out. A single tap hides the buttons.
+  const tap = () => touch(photo, [[[x + 50, y]]]);
+  await tap();
+  await tap();
+  await expect.poll(scale).toBeCloseTo(2.5, 1);
+  expect((await viewOf(page)).x).toBeLessThan(-50);
+  await tap();
+  await tap();
+  await expect.poll(scale).toBe(1);
+  const controls = page.getByRole('dialog').locator('.controls');
+  await expect(controls).toHaveCSS('opacity', '1');
+  await tap();
+  await expect(controls).toHaveCSS('opacity', '0');
+  await tap();
+  await expect(controls).toHaveCSS('opacity', '1');
+
+  // The next photo starts unzoomed.
+  await tap();
+  await tap();
+  await expect.poll(scale).toBeGreaterThan(2);
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByText('2 / 3')).toBeVisible();
+  expect(await scale()).toBe(1);
+  expect(problems).toEqual([]);
+});
+
+test('real fingers zoom, swipe and answer too', async ({ browser, browserName }) => {
+  test.skip(browserName !== 'chromium', 'only Chromium can imitate real touches');
+  const { page, problems } = await signIn(browser, ben.email, 'password');
+  await page.getByRole('link', { name: new RegExp(ann.name) }).click();
+  await expect(newest(page)).toBeInViewport();
+  const devtools = await page.context().newCDPSession(page);
+  const fingers = async (...steps: [number, number][][]) => {
+    for (const [i, points] of steps.entries())
+      await devtools.send('Input.dispatchTouchEvent', {
+        type: i ? 'touchMove' : 'touchStart',
+        touchPoints: points.map(([x, y], id) => ({ x, y, id })),
+      });
+    await devtools.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  };
+  /** Many small steps, as a finger makes them. */
+  const line = (from: [number, number], to: [number, number]) =>
+    Array.from({ length: 11 }, (_, i): [number, number] => [
+      from[0] + ((to[0] - from[0]) * i) / 10,
+      from[1] + ((to[1] - from[1]) * i) / 10,
+    ]);
+
+  const box = (await newest(page).boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await fingers(...line([x, y], [x + 120, y + 4]).map((point) => [point]));
+  const answering = page.getByRole('group', { name: 'Replying to' });
+  await expect(answering).toContainText('Three photos');
+  // Chrome ignores a tap that follows a swipe faster than any person could.
+  await page.waitForTimeout(400);
+  await answering.getByRole('button', { name: 'Cancel reply' }).tap();
+  await expect(answering).toBeHidden();
+
+  // Moving up and down still scrolls the chat.
+  const position = () =>
+    page.locator('.messages').evaluate((node) => node.scrollHeight - node.scrollTop);
+  const before = await position();
+  await fingers(...line([x, 300], [x, 600]).map((point) => [point]));
+  await expect.poll(position).toBeGreaterThan(before + 100);
+  await expect(answering).toBeHidden();
+  await newest(page).scrollIntoViewIfNeeded();
+
+  await page.getByRole('button', { name: 'Open photo' }).first().tap();
+  await expect(page.getByRole('dialog').locator('.current img')).toBeVisible();
+  const left = line([180, 400], [80, 400]);
+  const right = line([220, 400], [320, 400]);
+  await fingers(...left.map((point, i) => [point, right[i]!]));
+  await expect.poll(async () => (await viewOf(page)).scale).toBeGreaterThan(3);
+  expect(await page.evaluate(() => visualViewport!.scale)).toBeCloseTo(1, 2);
+  await page.keyboard.press('0');
+  await expect.poll(async () => (await viewOf(page)).scale).toBe(1);
+  await fingers(...line([300, 400], [80, 400]).map((point) => [point]));
+  await expect(page.getByText('2 / 3')).toBeVisible();
+  await fingers(...line([200, 300], [200, 600]).map((point) => [point]));
+  await expect(page.getByRole('dialog')).toBeHidden();
+  expect(problems).toEqual([]);
+});
+
+test('holding a message opens its options, pulling it answers', async ({ browser }) => {
+  const [me, other] = await Promise.all([
+    createPerson('Mia', { photos: 1 }),
+    createPerson(`Zoe ${Date.now()}${Math.random()}`),
+  ]);
+  const { id } = await me.client.post('/conversations', { immichUserId: other.immichId });
+  await send(other, id, { body: 'Dinner at eight?' });
+  await send(me, id, { body: 'My picture', assetIds: me.photos });
+  const { page, problems } = await signIn(browser, me.email, 'password');
+  await page.goto(`/c/${id}`);
+  // The reply to it, further down, contains the same text.
+  const question = page.getByRole('article').filter({ hasText: 'Dinner at eight?' }).first();
+  const options = page.getByRole('dialog', { name: 'Message options' });
+  const spot = async (target: Locator) => {
+    const box = (await target.boundingBox())!;
+    return [box.x + 20, box.y + box.height / 2] as [number, number];
+  };
+
+  // On the photo, holding must not open the photo as well.
+  const picture = page.getByRole('button', { name: 'Open photo' });
+  await touch(picture, [[await spot(picture)]], 600);
+  await picture.dispatchEvent('click', { detail: 1 });
+  await expect(options).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await expect(options.getByRole('button')).toHaveText([
+    ...['❤️', '👍', '👎', '😂', '😮', '😢', '🔥'],
+    'Reply',
+    'Add to album',
+    'Copy text',
+    'Unsend',
+  ]);
+  await expect(options.getByRole('button', { name: 'Unsend' })).toBeInViewport({ ratio: 1 });
+  await expectFits(page, 'message options');
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.keyboard.press('Escape');
+
+  const [x, y] = await spot(question);
+  await touch(question, [[[x, y]]]);
+  await expect(options).toBeHidden();
+  await touch(question, [[[x, y]]], 600);
+  await options.getByRole('button', { name: 'Love' }).tap();
+  const heart = question.getByRole('button', { name: '❤️ You' });
+  await expect(heart).toBeVisible();
+  await expect(options).toBeHidden();
+
+  // Too short, to the left, and up: nothing. Far enough to the right: a reply.
+  const answering = page.getByRole('group', { name: 'Replying to' });
+  for (const [dx, dy] of [
+    [30, 0],
+    [-120, 0],
+    [20, -120],
+  ] as const)
+    await touch(question, [
+      [
+        [x, y],
+        [x + dx / 2, y + dy / 2],
+        [x + dx, y + dy],
+      ],
+    ]);
+  await expect(answering).toBeHidden();
+  await touch(question, [
+    [
+      [x, y],
+      [x + 40, y],
+      [x + 90, y + 5],
+    ],
+  ]);
+  await expect(answering).toContainText('Dinner at eight?');
+  await expect(composer(page)).toBeFocused();
+  await expectFits(page, 'replying');
+  await composer(page).fill('Yes!');
+  await page.getByRole('button', { name: 'Send', exact: true }).tap();
+  await expect(answering).toBeHidden();
+  const answer = page.getByRole('article').filter({ hasText: 'Yes!' });
+  await expect(answer).toContainText('Dinner at eight?');
+  await expectFits(page, 'reply');
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+
+  // Once more takes the reaction back.
+  await choose(question, 'Love');
+  await expect(heart).toBeHidden();
+  expect(problems).toEqual([]);
+  await Promise.all([me.remove(), other.remove()]);
+});
+
 test('without a connection it says so, and keeps nothing private', async ({
   browser,
   browserName,
@@ -221,7 +464,7 @@ test('without a connection it says so, and keeps nothing private', async ({
   await page.getByRole('link', { name: new RegExp(ann.name) }).click();
   await expect(newest(page)).toBeVisible();
   await page.getByRole('button', { name: 'Open photo' }).first().click();
-  await expect(page.getByRole('dialog').locator('img')).toBeVisible();
+  await expect(page.getByRole('dialog').locator('.current img')).toBeVisible();
 
   const stored = await page.evaluate(async () => {
     const paths: string[] = [];

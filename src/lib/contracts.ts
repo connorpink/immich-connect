@@ -7,6 +7,19 @@ export const MAX_PHOTOS_PER_MESSAGE = 500;
 export const PHOTOS_IN_CHAT = 4;
 export const MAX_GROUP_SIZE = 50;
 export const MAX_TITLE_LENGTH = 80;
+/** How much of a message a reply to it shows. */
+export const MAX_QUOTE_LENGTH = 200;
+/** What people can react with, and how screen readers should call it. */
+export const REACTIONS = {
+  '❤️': 'Love',
+  '👍': 'Like',
+  '👎': 'Dislike',
+  '😂': 'Haha',
+  '😮': 'Wow',
+  '😢': 'Sad',
+  '🔥': 'Fire',
+} as const;
+export type ReactionEmoji = keyof typeof REACTIONS;
 
 export const Person = z.object({
   /** Immich user ID. */
@@ -34,6 +47,27 @@ export const MessagePhoto = z.object({
   durationMs: z.number().nullable(),
 });
 
+/** The start of the message that a reply is about. */
+export const Quote = z.object({
+  id: z.uuid(),
+  seq: z.number(),
+  senderId: z.uuid(),
+  senderName: z.string(),
+  body: z.string(),
+  /** The first one, if there are any. */
+  photo: MessagePhoto.nullable(),
+  unsent: z.boolean(),
+});
+
+/** Each person has at most one per message. */
+export const Reaction = z.object({
+  userId: z.uuid(),
+  /** Also known for people who have left. */
+  name: z.string(),
+  /** Not limited to today's list, so that an open app survives an addition to it. */
+  emoji: z.string(),
+});
+
 /** One message, or a line about a change to the group (see `notice`). */
 export const Message = z.object({
   id: z.uuid(),
@@ -49,10 +83,16 @@ export const Message = z.object({
   /** The first few. GET /messages/{id}/photos has all of them. */
   photos: z.array(MessagePhoto),
   photoCount: z.number(),
+  /** How many of them belong to the sender. The others belong to whoever they were sent to. */
+  senderPhotoCount: z.number(),
   /** The sender lets recipients copy the originals to their own Immich library. */
   canSave: z.boolean(),
   /** How many photos that applies to. Photos already belonging to the recipient do not count. */
   saveCount: z.number(),
+  /** Null too when the viewer joined after that message. */
+  replyTo: Quote.nullable(),
+  /** Oldest first. */
+  reactions: z.array(Reaction),
   createdAt: z.iso.datetime(),
   unsent: z.boolean(),
 });
@@ -93,8 +133,11 @@ export const AddMembersRequest = z.object({ immichUserIds: People });
 export const CreateAlbumRequest = z.object({ name: z.string().trim().min(1).max(200) });
 export const SavePhotoRequest = z.object({ albumId: z.uuid().optional() });
 export const SavePhotoResult = z.object({
-  /** already: the library had this file. trashed: it did, but in the trash, where it was left. */
-  result: z.enum(['saved', 'already', 'trashed']),
+  /**
+   * already: the library had this file. trashed: it did, but in the trash, where it was left.
+   * added: it was my own photo, so it only joined the album.
+   */
+  result: z.enum(['saved', 'already', 'trashed', 'added']),
 });
 /** Answer to every request that creates something. */
 export const Created = z.object({ id: z.uuid() });
@@ -106,10 +149,16 @@ export const SendMessageRequest = z
     body: z.string().trim().max(MAX_MESSAGE_LENGTH).default(''),
     assetIds: z.array(z.uuid()).max(MAX_PHOTOS_PER_MESSAGE).default([]),
     allowSave: z.boolean().default(false),
+    /** The message this one answers. */
+    replyTo: z.uuid().optional(),
   })
   .refine((m) => m.body.length > 0 || m.assetIds.length > 0, 'Write something or add a photo')
   .refine((m) => new Set(m.assetIds).size === m.assetIds.length, 'The same photo is listed twice');
 
+/** Null takes the reaction back. */
+export const ReactionRequest = z.object({
+  emoji: z.enum(Object.keys(REACTIONS) as [ReactionEmoji, ...ReactionEmoji[]]).nullable(),
+});
 export const MarkReadRequest = z.object({ seq: z.int().min(0) });
 
 /** A photo to choose from. Only the person who may see it in Immich gets this. */
@@ -182,7 +231,12 @@ export const ApiError = z.object({ error: z.object({ code: z.string(), message: 
 
 /** Sent over GET /api/v1/events. Carries IDs only; clients then fetch what they may see. */
 export const LiveEvent = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('message'), conversationId: z.uuid() }),
+  z.object({
+    type: z.literal('message'),
+    conversationId: z.uuid(),
+    /** Set when an existing message changed. Otherwise there is a new one. */
+    messageId: z.uuid().optional(),
+  }),
   z.object({ type: z.literal('read'), conversationId: z.uuid() }),
 ]);
 
@@ -196,6 +250,7 @@ export interface PushMessage {
 
 export type Person = z.infer<typeof Person>;
 export type Me = z.infer<typeof Me>;
+export type Quote = z.infer<typeof Quote>;
 export type Message = z.infer<typeof Message>;
 export type MessagePhoto = z.infer<typeof MessagePhoto>;
 export type Member = z.infer<typeof Member>;

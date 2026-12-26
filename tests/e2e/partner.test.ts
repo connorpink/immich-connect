@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { raw, sdk } from '../integration/helpers.ts';
-import { createPerson } from '../integration/people.ts';
-import { openChat, signIn } from './helpers.ts';
+import { createPerson, send } from '../integration/people.ts';
+import { choose, openChat, signIn } from './helpers.ts';
 
 test("comments on a partner's photo", async ({ browser }) => {
   // The seeded Carol shares her timeline with Alice, but not the other way around.
@@ -47,7 +47,6 @@ test("comments on a partner's photo", async ({ browser }) => {
     await expect
       .poll(() => message.locator('img').evaluate((node: HTMLImageElement) => node.naturalWidth))
       .toBeGreaterThan(0);
-    await expect(message.getByRole('button', { name: 'Save' })).toHaveCount(0);
     expect(person.problems).toEqual([]);
   }
 });
@@ -112,4 +111,48 @@ test("offers a partner's photo from the Immich app only in their chat", async ({
   expect((await ben.client.json('/outbox')).photos).toEqual([]);
   expect(problems).toEqual([]);
   await Promise.all([ann, ben, cat].map((person) => person.remove()));
+});
+
+test("keeps a partner's photo that I sent, in an album of mine", async ({ browser }) => {
+  const run = Date.now();
+  const [ann, ben] = await Promise.all([
+    createPerson(`Ann ${run}`, { photos: 1 }),
+    createPerson(`Ben ${run}`, { photos: 1 }),
+  ]);
+  await sdk.createPartner(
+    { partnerCreateDto: { sharedWithId: ben.immichId } },
+    raw(ann.immich.token),
+  );
+  await ben.client.post('/library/albums', { name: 'Favorites' });
+  const { id: chat } = await ben.client.post('/conversations', { immichUserId: ann.immichId });
+  await send(ben, chat, { body: 'Hers', assetIds: ann.photos });
+  await send(ben, chat, { body: 'Mine', assetIds: ben.photos });
+
+  const { page, problems } = await signIn(browser, ben.email, 'password');
+  await page.goto(`/c/${chat}`);
+  const message = (text: string) => page.getByRole('article').filter({ hasText: text });
+  await choose(message('Hers'), 'Save to my Immich');
+  const saving = page.getByRole('dialog', { name: 'Save to my Immich' });
+  await saving.getByLabel('Favorites').check();
+  await saving.getByRole('button', { name: 'Save' }).click();
+  await expect(saving.getByRole('status')).toHaveText('Saved 1 item to your library.');
+  await saving.getByRole('button', { name: 'Done' }).click();
+
+  // His own is not copied, so the album is the only question. This time from the viewer.
+  await message('Mine').getByRole('button', { name: 'Open photo' }).click();
+  await page
+    .getByRole('dialog', { name: 'Photo', exact: true })
+    .getByRole('button', { name: 'Add to album' })
+    .click();
+  const adding = page.getByRole('dialog', { name: 'Add to an album' });
+  await expect(adding.getByLabel('No album')).toHaveCount(0);
+  await expect(adding.getByRole('button', { name: 'Add', exact: true })).toBeDisabled();
+  await adding.getByLabel('Favorites').check();
+  await adding.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(adding.getByRole('status')).toHaveText('Added 1 item to “Favorites”.');
+  const { albums } = await ben.client.json('/library/albums');
+  expect(albums).toMatchObject([{ name: 'Favorites', count: 2 }]);
+  expect((await ben.client.json('/library')).photos).toHaveLength(2);
+  expect(problems).toEqual([]);
+  await Promise.all([ann.remove(), ben.remove()]);
 });

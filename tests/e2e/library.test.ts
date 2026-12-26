@@ -40,7 +40,7 @@ test('finds people and albums, and sends a large selection', async ({ browser })
   await gallery.getByRole('button', { name: 'Open photo 2' }).click();
   await page.keyboard.press('ArrowRight');
   await expect(
-    page.getByRole('dialog', { name: 'Photo', exact: true }).locator('img'),
+    page.getByRole('dialog', { name: 'Photo', exact: true }).locator('.current img'),
   ).toBeVisible();
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');

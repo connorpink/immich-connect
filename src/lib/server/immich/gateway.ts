@@ -128,8 +128,8 @@ export interface ImmichGateway {
     assetIds: string[],
     options?: { originals: boolean },
   ): Promise<{ id: string; key: string }>;
-  /** Needs a share created with `originals`. */
-  openOriginal(shareKey: string, assetId: string): Promise<OriginalFile>;
+  /** A share must have been created with `originals`. */
+  openOriginal(credential: MediaCredential, assetId: string): Promise<OriginalFile>;
   /** Copies a file into this user's library. A file they already have is not stored twice. */
   upload(token: string, file: OriginalFile): Promise<{ id: string; duplicate: boolean }>;
   /** Photos of this share that their owner has since locked. Empty when the share is gone. */
@@ -143,6 +143,12 @@ export interface ImmichGateway {
     variant: MediaVariant,
     range?: string | null,
   ): Promise<Response>;
+  /**
+   * The sharpest version a browser can show, for zooming in. Often this is the original, so it needs
+   * the same permission as `openOriginal`. `accept` is what the browser says it can show. Null when
+   * there is only a file it cannot, such as a raw photo.
+   */
+  openFull(credential: MediaCredential, assetId: string, accept: string): Promise<Response | null>;
   openAvatar(token: string, userId: string): Promise<Response>;
 }
 

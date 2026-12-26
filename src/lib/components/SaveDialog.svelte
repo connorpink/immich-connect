@@ -1,7 +1,7 @@
 <!--
 @component
-Copies photos from a message into the user's own Immich, a few at a time. Closing it stops after
-the ones in progress.
+Puts photos from a message into the user's own Immich, a few at a time: others' photos are copied,
+their own only join an album. Closing it stops after the ones in progress.
 -->
 <script lang="ts">
   import { api, errorText } from '../api.ts';
@@ -10,14 +10,26 @@ the ones in progress.
 
   let {
     load,
-    count,
+    copies,
+    own,
     onclose,
-  }: { load: () => Promise<string[]>; count: number; onclose: () => void } = $props();
+  }: {
+    load: () => Promise<{ id: string; own: boolean }[]>;
+    copies: number;
+    /** How many already belong to this person. */
+    own: number;
+    onclose: () => void;
+  } = $props();
 
   const AT_ONCE = 3;
   const items = (n: number) => `${n} ${n === 1 ? 'item' : 'items'}`;
   let albums = $state.raw<Album[] | null>(null);
-  let where = $state('');
+  // Their own photos are in the library already, so without an album there would be nothing to do.
+  // svelte-ignore state_referenced_locally
+  let where = $state(copies ? '' : null) as string | null;
+  /** The chosen album, for the result. */
+  let albumName = $state('');
+  const count = $derived(where ? copies + own : copies);
   let newName = $state('');
   let error = $state('');
   let saving = $state(false);
@@ -27,6 +39,7 @@ the ones in progress.
     saved: number;
     already: number;
     trashed: number;
+    added: number;
     failed: number;
   } | null>(null);
 
@@ -39,7 +52,7 @@ the ones in progress.
     saving = true;
     error = '';
     done = 0;
-    const totals = { saved: 0, already: 0, trashed: 0, failed: 0 };
+    const totals = { saved: 0, already: 0, trashed: 0, added: 0, failed: 0 };
     try {
       const albumId = where === 'new' ? await api.createAlbum(newName) : where || undefined;
       if (where === 'new') {
@@ -51,11 +64,12 @@ the ones in progress.
         ];
         where = id;
       }
-      const waiting = await load();
+      albumName = albums?.find(({ id }) => id === albumId)?.name ?? '';
+      const waiting = (await load()).filter((photo) => albumId || !photo.own);
       const work = async () => {
-        for (let id = waiting.shift(); id && !stopped; id = waiting.shift()) {
+        for (let next = waiting.shift(); next && !stopped; next = waiting.shift()) {
           try {
-            totals[await api.savePhoto(id, albumId)]++;
+            totals[await api.savePhoto(next.id, albumId)]++;
           } catch (cause) {
             totals.failed++;
             error = errorText(cause);
@@ -74,7 +88,7 @@ the ones in progress.
 </script>
 
 <Modal
-  title="Save to my Immich"
+  title={copies ? 'Save to my Immich' : 'Add to an album'}
   onclose={() => {
     stopped = true;
     onclose();
@@ -85,6 +99,7 @@ the ones in progress.
     <div role="status">
       {#if result.saved}<p>Saved {items(result.saved)} to your library.</p>{/if}
       {#if result.already}<p>{items(result.already)} already in your library.</p>{/if}
+      {#if result.added}<p>Added {items(result.added)} to “{albumName}”.</p>{/if}
       {#if result.trashed}
         <p>{items(result.trashed)} in your Immich trash. Restore them there to keep them.</p>
       {/if}
@@ -95,14 +110,23 @@ the ones in progress.
     <progress value={done} max={count}></progress>
     <p class="muted">Keep this open until it is finished.</p>
   {:else}
-    <p>
-      {count === 1
-        ? 'Copies the original to your own library. It stays there even if the message is unsent.'
-        : `Copies ${count} originals to your own library. They stay there even if the message is unsent.`}
-    </p>
+    {#if copies}
+      <p>
+        {copies === 1
+          ? 'Copies the original to your own library. It stays there even if the message is unsent.'
+          : `Copies ${copies} originals to your own library. They stay there even if the message is unsent.`}
+      </p>
+    {/if}
+    {#if own && copies}
+      <p>{items(own)} of yours only {own === 1 ? 'joins' : 'join'} the album you choose.</p>
+    {:else if own}
+      <p>{own === 1 ? 'This photo is' : `These ${own} are`} already in your library.</p>
+    {/if}
     <fieldset>
-      <legend>Also add to an album</legend>
-      <label><input type="radio" name="album" value="" bind:group={where} /> No album</label>
+      <legend>{copies ? 'Also add to an album' : 'Album'}</legend>
+      {#if copies}
+        <label><input type="radio" name="album" value="" bind:group={where} /> No album</label>
+      {/if}
       <label><input type="radio" name="album" value="new" bind:group={where} /> New album</label>
       {#if where === 'new'}
         <input
@@ -127,10 +151,10 @@ the ones in progress.
     {:else}
       <button
         class="button"
-        disabled={saving || (where === 'new' && !newName.trim())}
+        disabled={saving || where === null || (where === 'new' && !newName.trim())}
         onclick={save}
       >
-        Save
+        {copies ? 'Save' : 'Add'}
       </button>
     {/if}
   {/snippet}

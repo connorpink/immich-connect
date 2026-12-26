@@ -93,7 +93,7 @@ export async function listConversations(db: Db, viewer: Viewer): Promise<Convers
     )
     .execute();
   const lastIds = conversations.flatMap((c) => (c.last_message_id ? [c.last_message_id] : []));
-  const lastMessages = await loadMessages(db, lastIds);
+  const lastMessages = await loadMessages(db, viewer, lastIds);
 
   return conversations.map((conversation) => ({
     id: conversation.id,

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { raw, sdk } from './helpers.ts';
 import { createPerson, send, type TestPerson } from './people.ts';
@@ -78,9 +79,53 @@ it('cannot put anything into an album of someone else', async () => {
   expect((await ann.client.json(`/library?albumId=${albumId}`)).photos).toEqual([]);
 });
 
-it('makes no sense for your own photo', async () => {
-  const message = await share(3);
-  expect(await ann.client.code('POST', `/media/${message.photos[0].id}/save`, {})).toBe(400);
+it('adds a photo of my own to an album, without a copy', async () => {
+  // Also when nobody else may save it.
+  const message = await share(3, false);
+  const photo = message.photos[0].id;
+  const before = await libraryOf(ann);
+  const { id: albumId } = await ann.client.post('/library/albums', { name: 'Sent' });
+  expect(await save(ann, photo, { albumId })).toEqual({ result: 'added' });
+  expect(await save(ann, photo, { albumId })).toEqual({ result: 'added' });
+  const { photos } = await ann.client.json(`/library?albumId=${albumId}`);
+  expect(photos).toMatchObject([{ id: ann.photos[3] }]);
+  expect(await libraryOf(ann)).toHaveLength(before.length);
+  // Without an album there is nothing to do, and an album of someone else is refused.
+  expect(await ann.client.code('POST', `/media/${photo}/save`, {})).toBe(400);
+  const { id: bens } = await ben.client.post('/library/albums', { name: 'Not hers' });
+  expect(await ann.client.code('POST', `/media/${photo}/save`, { albumId: bens })).toBe(400);
+  expect((await ben.client.json(`/library?albumId=${bens}`)).photos).toEqual([]);
+});
+
+it('does not bring my own photo back from the trash', async () => {
+  const message = await share(2);
+  const ids = [ann.photos[2]!];
+  await sdk.deleteAssets({ assetBulkDeleteDto: { ids } }, raw(ann.immich.token));
+  const { id: albumId } = await ann.client.post('/library/albums', { name: 'Sent later' });
+  expect(await save(ann, message.photos[0].id, { albumId })).toEqual({ result: 'trashed' });
+  const { isTrashed } = await sdk.getAssetInfo({ id: ids[0]! }, raw(ann.immich.token));
+  expect(isTrashed).toBe(true);
+});
+
+it('gives the sharp version only to those who may have the original', async () => {
+  const load = async (person: TestPerson, photo: string, variant: string, accept = '*/*') => {
+    const response = await person.client.request(`/api/v1/media/${photo}/${variant}`, {
+      headers: { accept },
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('image/jpeg');
+    return createHash('sha1')
+      .update(Buffer.from(await response.arrayBuffer()))
+      .digest('base64');
+  };
+  const { checksum } = await sdk.getAssetInfo({ id: ann.photos[0]! }, raw(ann.immich.token));
+  const [open, closed] = [(await share(0)).photos[0].id, (await share(0, false)).photos[0].id];
+  expect(await load(ben, open, 'full')).toBe(checksum);
+  expect(await load(ann, open, 'full')).toBe(checksum);
+  expect(await load(ann, closed, 'full')).toBe(checksum);
+  // Ben gets no more than what the chat shows anyway.
+  expect(await load(ben, closed, 'full')).toBe(await load(ben, closed, 'preview'));
+  expect(await load(ben, closed, 'full')).not.toBe(checksum);
 });
 
 it('says when the storage of the recipient is full', async () => {

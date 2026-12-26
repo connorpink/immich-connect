@@ -127,4 +127,20 @@ export const migrations: Record<string, Migration> = {
       for (const statement of statements) await sql.raw(statement).execute(db);
     },
   },
+  '0005_replies_and_reactions': {
+    async up(db) {
+      const statements = [
+        `alter table messages add column reply_to uuid references messages on delete set null`,
+        `create index messages_reply_to on messages (reply_to) where reply_to is not null`,
+        `create table message_reactions (
+          message_id uuid not null references messages on delete cascade,
+          user_id uuid not null references users on delete cascade,
+          emoji text not null check (char_length(emoji) <= 16),
+          created_at timestamptz not null default now(),
+          primary key (message_id, user_id)
+        )`,
+      ];
+      for (const statement of statements) await sql.raw(statement).execute(db);
+    },
+  },
 };

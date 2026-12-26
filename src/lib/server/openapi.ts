@@ -84,6 +84,11 @@ export const routes: Route[] = [
     ok: 204,
   }),
   route('delete', '/push/subscription', 'Stop notifications to this browser', { ok: 204 }),
+  route('get', '/messages/{id}', 'One message', { response: c.Message }),
+  route('put', '/messages/{id}/reaction', 'Set or take back my reaction to a message', {
+    body: c.ReactionRequest,
+    response: c.Message,
+  }),
   route('delete', '/messages/{id}', 'Unsend my message and its photos', { ok: 204 }),
   route('get', '/messages/{id}/photos', 'All photos of a message, 100 per page', {
     query: ['after'],
@@ -116,10 +121,15 @@ export const routes: Route[] = [
     ok: 204,
   }),
   route('get', '/media/{id}/{variant}', 'A photo or video from a message', { response: 'file' }),
-  route('post', '/media/{id}/save', "Copy someone's photo into my own Immich library", {
-    body: c.SavePhotoRequest,
-    response: c.SavePhotoResult,
-  }),
+  route(
+    'post',
+    '/media/{id}/save',
+    "Copy someone's photo into my own Immich library, or add mine to an album",
+    {
+      body: c.SavePhotoRequest,
+      response: c.SavePhotoResult,
+    },
+  ),
   route('get', '/events', 'Live updates (Server-Sent Events)', { response: 'events' }),
   route('get', '/openapi.json', 'This document', { public: true }),
 ];

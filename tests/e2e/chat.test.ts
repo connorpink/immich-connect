@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openChat, signIn } from './helpers.ts';
+import { choose, openChat, signIn } from './helpers.ts';
 
 test('two people chat and share photos live', async ({ browser }) => {
   const [bob, carol] = await Promise.all([
@@ -34,7 +34,7 @@ test('two people chat and share photos live', async ({ browser }) => {
       .toBeGreaterThan(0);
 
   await received.getByRole('button', { name: 'Open photo' }).click();
-  await expect(carol.page.getByRole('dialog').locator('img')).toBeVisible();
+  await expect(carol.page.getByRole('dialog').locator('.current img')).toBeVisible();
   await carol.page.keyboard.press('Escape');
   await received.getByRole('button', { name: 'Play video' }).click();
   const video = carol.page.getByRole('dialog').locator('video');
@@ -49,8 +49,7 @@ test('two people chat and share photos live', async ({ browser }) => {
 
   bob.page.on('dialog', (dialog) => dialog.accept());
   const mine = bob.page.getByRole('article').last();
-  await mine.hover();
-  await mine.getByRole('button', { name: 'Unsend' }).click();
+  await choose(mine, 'Unsend');
   await expect(carol.page.getByRole('article').last()).toContainText('Message unsent');
 
   await carol.page.getByRole('button', { name: 'Log out' }).click();

@@ -4,7 +4,7 @@ One open chat: its messages, and the box for writing and adding photos. Created 
 chat, so nothing carries over from one to the next.
 -->
 <script lang="ts">
-  import { getContext, onMount, tick } from 'svelte';
+  import { getContext, onMount, tick, type ComponentProps } from 'svelte';
   import { afterNavigate } from '$app/navigation';
   import { api, errorText } from '#lib/api.ts';
   import type { Chat } from '#lib/chat.svelte.ts';
@@ -13,17 +13,22 @@ chat, so nothing carries over from one to the next.
   import GroupInfo from '#lib/components/GroupInfo.svelte';
   import Icon from '#lib/components/Icon.svelte';
   import Lightbox from '#lib/components/Lightbox.svelte';
+  import MessageMenu from '#lib/components/MessageMenu.svelte';
   import MessagePhotos from '#lib/components/MessagePhotos.svelte';
   import PhotoPicker from '#lib/components/PhotoPicker.svelte';
+  import QuoteText from '#lib/components/QuoteText.svelte';
   import SaveDialog from '#lib/components/SaveDialog.svelte';
   import {
     MAX_MESSAGE_LENGTH,
     MAX_PHOTOS_PER_MESSAGE,
     type LibraryPhoto,
     type Message,
-    type MessagePhoto,
+    type Quote,
+    type ReactionEmoji,
   } from '#lib/contracts.ts';
   import { notifications } from '#lib/notifications.svelte.ts';
+  import { keepable, keepPhoto } from '#lib/keep.ts';
+  import { messageGestures } from '#lib/message-gestures.ts';
   import { newId } from '#lib/new-id.ts';
   import { dayLabel, noticeText, timeOfDay } from '#lib/format.ts';
   import { isSendable } from '#lib/sendable.ts';
@@ -46,7 +51,12 @@ chat, so nothing carries over from one to the next.
   let saving = $state.raw<Message | null>(null);
   let allowSave = $state(true);
   let viewing = $state.raw<{ message: Message; index: number } | null>(null);
+  let menu = $state.raw<{ id: string; near: DOMRect } | null>(null);
+  let answeringId = $state<string | null>(null);
+  /** Briefly marked after jumping to it from a reply. */
+  let found = $state<string | null>(null);
   let list: HTMLDivElement;
+  let composer: HTMLTextAreaElement;
   /** Kept when a send fails, so trying again cannot create a second message. */
   let clientId = newId();
   let markedSeq = 0;
@@ -65,6 +75,8 @@ chat, so nothing carries over from one to the next.
     ) ?? [],
   );
   const title = $derived(conversation ? chat.title(conversation) : '');
+  const inMenu = $derived(messages.find(({ id, unsent }) => id === menu?.id && !unsent));
+  const answering = $derived(messages.find(({ id, unsent }) => id === answeringId && !unsent));
   const lastMine = $derived(
     messages.findLast((m) => m.senderId === chat.me.id && !m.unsent && !m.notice),
   );
@@ -113,6 +125,15 @@ chat, so nothing carries over from one to the next.
   function merge(incoming: Message[]) {
     const bySeq = new Map([...messages, ...incoming].map((message) => [message.seq, message]));
     messages = [...bySeq.values()].sort((a, b) => a.seq - b.seq);
+    emptyQuotes(incoming);
+  }
+
+  /** Replies carry a part of what they answer. When that is unsent, it has to go there too. */
+  function emptyQuotes(changed: Message[]) {
+    const gone = new Set(changed.filter(({ unsent }) => unsent).map(({ id }) => id));
+    for (const { replyTo } of messages)
+      if (replyTo && gone.has(replyTo.id))
+        Object.assign(replyTo, { body: '', photo: null, unsent: true });
   }
 
   function markRead() {
@@ -138,6 +159,26 @@ chat, so nothing carries over from one to the next.
     }
   }
 
+  /** After someone reacted to a message or unsent it. */
+  async function update(messageId: string) {
+    const loaded = messages.some(({ id }) => id === messageId);
+    if (!loaded && !messages.some(({ replyTo }) => replyTo?.id === messageId)) return;
+    try {
+      const changed = await api.message(messageId);
+      // An older message must not appear on its own, far from those around it.
+      await keepEnd(() => (loaded ? merge([changed]) : emptyQuotes([changed])));
+    } catch (cause) {
+      error = errorText(cause);
+    }
+  }
+
+  /** Reactions make a message taller, which would push the newest one out of view. */
+  async function keepEnd(change: () => void) {
+    const follow = nearBottom();
+    change();
+    if (follow) await scrollToEnd();
+  }
+
   async function loadOlder() {
     const height = list.scrollHeight;
     try {
@@ -158,8 +199,78 @@ chat, so nothing carries over from one to the next.
     return `· Seen by ${readers.map((member) => member.name).join(', ')}`;
   }
 
-  const canSave = (message: Message) => (photo: MessagePhoto) =>
-    message.canSave && message.senderId !== chat.me.id && photo.ownerId === message.senderId;
+  /** What the button for keeping photos says. Undefined when there is nothing to keep. */
+  function keepLabel(message: Message): string | undefined {
+    const { copies, own } = keepable(message, chat.me.id);
+    if (copies) return 'Save to my Immich';
+    return own ? 'Add to album' : undefined;
+  }
+
+  async function setReaction(message: Message, emoji: ReactionEmoji | null) {
+    try {
+      const changed = await api.react(message.id, emoji);
+      await keepEnd(() => merge([changed]));
+      error = '';
+    } catch (cause) {
+      error = errorText(cause);
+    }
+  }
+
+  /** The same emoji of several people counts together. */
+  function reactionCounts({ reactions }: Message) {
+    const names: Record<string, string[]> = {};
+    for (const { userId, name, emoji } of reactions)
+      (names[emoji] ??= []).push(userId === chat.me.id ? 'You' : name);
+    return Object.entries(names);
+  }
+
+  function answer(message: Message) {
+    answeringId = message.id;
+    composer.focus();
+  }
+
+  async function copyText(message: Message) {
+    try {
+      await navigator.clipboard.writeText(message.body);
+    } catch {
+      error = 'The text could not be copied';
+    }
+  }
+
+  function openMenu(message: Message, near: Element) {
+    if (!message.unsent && !message.notice)
+      menu = { id: message.id, near: near.getBoundingClientRect() };
+  }
+
+  const actionsFor = (message: Message): ComponentProps<typeof MessageMenu>['actions'] => {
+    const label = keepLabel(message);
+    const copies = keepable(message, chat.me.id).copies > 0;
+    return [
+      { label: 'Reply', icon: 'reply', run: () => answer(message) },
+      ...(label
+        ? [{ label, icon: copies ? 'save' : 'album', run: () => (saving = message) } as const]
+        : []),
+      ...(message.body
+        ? [{ label: 'Copy text', icon: 'copy', run: () => copyText(message) } as const]
+        : []),
+      ...(message.senderId === chat.me.id
+        ? [{ label: 'Unsend', icon: 'trash', danger: true, run: () => unsend(message) } as const]
+        : []),
+    ];
+  };
+
+  /** Shows the message a reply is about, loading older ones if needed. */
+  async function jumpTo(quote: Quote) {
+    error = '';
+    while (!messages.some(({ id }) => id === quote.id) && hasMore && !error) await loadOlder();
+    await tick();
+    const node = document.getElementById(`message-${quote.id}`);
+    if (!node) return;
+    node.scrollIntoView({ block: 'center' });
+    found = null;
+    await tick();
+    found = quote.id;
+  }
 
   /** Says whose photo it is when the sender shared one that is not theirs. */
   function ownerNote(message: Message): string {
@@ -173,15 +284,18 @@ chat, so nothing carries over from one to the next.
     return text[0]!.toUpperCase() + text.slice(1);
   }
 
-  async function savableIds(message: Message): Promise<string[]> {
-    const ids: string[] = [];
+  async function keepablePhotos(message: Message) {
+    const found: { id: string; own: boolean }[] = [];
     let after: number | undefined;
     do {
       const page = await api.messagePhotos(message.id, after);
-      ids.push(...page.photos.filter(canSave(message)).map((photo) => photo.id));
+      for (const photo of page.photos) {
+        const keep = keepPhoto(message, photo, chat.me.id);
+        if (keep) found.push({ id: photo.id, own: keep === 'own' });
+      }
       after = page.next ?? undefined;
     } while (after !== undefined);
-    return ids;
+    return found;
   }
 
   async function send() {
@@ -191,7 +305,9 @@ chat, so nothing carries over from one to the next.
     error = '';
     try {
       const assetIds = attached.map((photo) => photo.id);
-      merge([await api.send(id, { clientId, body, assetIds, allowSave })]);
+      const replyTo = answering?.id;
+      merge([await api.send(id, { clientId, body, assetIds, allowSave, replyTo })]);
+      answeringId = null;
       clientId = newId();
       draft = '';
       attached = [];
@@ -217,6 +333,9 @@ chat, so nothing carries over from one to the next.
           photoCount: 0,
           canSave: false,
           saveCount: 0,
+          senderPhotoCount: 0,
+          replyTo: null,
+          reactions: [],
           unsent: true,
         },
       ]);
@@ -250,7 +369,8 @@ chat, so nothing carries over from one to the next.
     allowSave = localStorage.getItem(ALLOW_SAVE) !== 'no';
     void loadNewest();
     return chat.onEvent((event) => {
-      if (event.type === 'message' && event.conversationId === id) void loadNewest();
+      if (event.type !== 'message' || event.conversationId !== id) return;
+      void (event.messageId && loaded ? update(event.messageId) : loadNewest());
     });
   });
 </script>
@@ -300,7 +420,18 @@ chat, so nothing carries over from one to the next.
       {#if message.notice}
         <p class="day muted">{noticeText(message, chat.me.id)}</p>
       {:else}
-        <article class={{ mine }}>
+        <article
+          id="message-{message.id}"
+          class={{ mine, found: found === message.id }}
+          onanimationend={() => (found = null)}
+          {@attach message.unsent
+            ? undefined
+            : messageGestures({
+                onhold: () => openMenu(message, document.getElementById(`message-${message.id}`)!),
+                onreply: () => answer(message),
+              })}
+        >
+          <span class="pull"><Icon name="reply" size={18} /></span>
           {#if isGroup && !mine}
             <span class="sender muted">{message.senderName}</span>
           {/if}
@@ -308,6 +439,12 @@ chat, so nothing carries over from one to the next.
             {#if message.unsent}
               <p class="bubble unsent">Message unsent</p>
             {:else}
+              {#if message.replyTo}
+                {const quote = $derived(message.replyTo)}
+                <button class="quoted" title="Go to this message" onclick={() => jumpTo(quote)}>
+                  <QuoteText {quote} me={chat.me.id} />
+                </button>
+              {/if}
               {#if message.photos.length}
                 <MessagePhotos
                   photos={message.photos}
@@ -317,20 +454,34 @@ chat, so nothing carries over from one to the next.
               {/if}
               {#if ownerNote(message)}<small class="muted">{ownerNote(message)}</small>{/if}
               {#if message.body}<p class="bubble">{message.body}</p>{/if}
+              {#if message.reactions.length}
+                <div class="reactions">
+                  {#each reactionCounts(message) as [emoji, names] (emoji)}
+                    <button
+                      class={{ chosen: names.includes('You') }}
+                      aria-label="{emoji} {names.join(', ')}"
+                      title={names.join(', ')}
+                      onclick={(event) => openMenu(message, event.currentTarget)}
+                    >
+                      {emoji}{#if names.length > 1}<span>{names.length}</span>{/if}
+                    </button>
+                  {/each}
+                </div>
+              {/if}
             {/if}
             <small class="muted">
               {timeOfDay(message.createdAt)}
               {#if message.id === lastMine?.id}{seenBy(message)}{/if}
             </small>
           </div>
-          {#if !mine && message.canSave}
-            <button class="icon-button" aria-label="Save" onclick={() => (saving = message)}>
-              <Icon name="save" size={18} />
-            </button>
-          {/if}
-          {#if mine && !message.unsent}
-            <button class="icon-button unsend" aria-label="Unsend" onclick={() => unsend(message)}>
-              <Icon name="trash" size={18} />
+          {#if !message.unsent}
+            <button
+              class="icon-button options"
+              aria-label="Message options"
+              aria-haspopup="dialog"
+              onclick={(event) => openMenu(message, event.currentTarget)}
+            >
+              <Icon name="more" size={18} />
             </button>
           {/if}
         </article>
@@ -405,6 +556,23 @@ chat, so nothing carries over from one to the next.
         </span>
       </label>
     {/if}
+    {#if answering}
+      {const { id, seq, senderId, senderName, body, photos } = $derived(answering)}
+      <div class="answering" role="group" aria-label="Replying to">
+        <QuoteText
+          quote={{ id, seq, senderId, senderName, body, photo: photos[0] ?? null, unsent: false }}
+          me={chat.me.id}
+        />
+        <button
+          type="button"
+          class="icon-button"
+          aria-label="Cancel reply"
+          onclick={() => (answeringId = null)}
+        >
+          <Icon name="close" size={18} />
+        </button>
+      </div>
+    {/if}
     <div class="compose">
       <button
         type="button"
@@ -420,7 +588,9 @@ chat, so nothing carries over from one to the next.
         placeholder="Message"
         maxlength={MAX_MESSAGE_LENGTH}
         bind:value={draft}
+        bind:this={composer}
         onkeydown={(event) => {
+          if (event.key === 'Escape') answeringId = null;
           if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
           // On-screen keyboards have no Shift+Enter, so there Enter starts a new line.
           if (isTouch()) return;
@@ -451,8 +621,8 @@ chat, so nothing carries over from one to the next.
   <Gallery
     messageId={viewing.message.id}
     count={viewing.message.photoCount}
-    saveCount={viewing.message.senderId === chat.me.id ? 0 : viewing.message.saveCount}
-    canSave={canSave(viewing.message)}
+    keepLabel={keepLabel(viewing.message)}
+    keep={(photo) => keepPhoto(viewing!.message, photo, chat.me.id)}
     onsave={() => (saving = viewing!.message)}
     onclose={() => (viewing = null)}
   />
@@ -460,16 +630,27 @@ chat, so nothing carries over from one to the next.
   <Lightbox
     photos={viewing.message.photos}
     start={viewing.index}
-    canSave={canSave(viewing.message)}
+    keep={(photo) => keepPhoto(viewing!.message, photo, chat.me.id)}
     onclose={() => (viewing = null)}
   />
 {/if}
 
 {#if saving}
   <SaveDialog
-    load={() => savableIds(saving!)}
-    count={saving.saveCount}
+    load={() => keepablePhotos(saving!)}
+    {...keepable(saving, chat.me.id)}
     onclose={() => (saving = null)}
+  />
+{/if}
+{#if menu && inMenu}
+  {const message = $derived(inMenu)}
+  <MessageMenu
+    {message}
+    me={chat.me.id}
+    near={menu.near}
+    actions={actionsFor(message)}
+    onreact={(emoji) => setReaction(message, emoji)}
+    onclose={() => (menu = null)}
   />
 {/if}
 {#if showGroup && conversation}
@@ -505,7 +686,7 @@ chat, so nothing carries over from one to the next.
   .messages {
     flex: 1;
     min-height: 0;
-    overflow-y: auto;
+    overflow: hidden auto;
     overscroll-behavior: contain;
     padding: 16px;
     display: flex;
@@ -525,6 +706,7 @@ chat, so nothing carries over from one to the next.
     padding: 8px;
   }
   article {
+    position: relative;
     flex-wrap: wrap;
     display: flex;
     align-items: center;
@@ -591,13 +773,89 @@ chat, so nothing carries over from one to the next.
     font-size: 0.76rem;
     padding: 0 6px;
   }
+  .quoted {
+    max-width: 100%;
+  }
+  .quoted,
+  .answering {
+    display: grid;
+  }
+  .answering {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px;
+    padding: 0 0 8px 4px;
+  }
+  .reactions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .mine .reactions {
+    justify-content: flex-end;
+  }
+  .reactions button {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 30px;
+    padding: 0 9px;
+    border: 1px solid var(--line);
+    border-radius: 15px;
+    background: var(--raised);
+    font-size: 0.95rem;
+  }
+  .reactions .chosen {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .reactions span {
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+  .found .bubbles {
+    animation: found 1.4s ease-out;
+    border-radius: 18px;
+  }
+  @keyframes found {
+    0%,
+    40% {
+      box-shadow: 0 0 0 4px var(--accent);
+    }
+  }
+  /* Appears from the left while a message is pulled to the right. */
+  .pull {
+    position: absolute;
+    left: -56px;
+    display: grid;
+    padding: 7px;
+    border-radius: 50%;
+    color: var(--muted);
+    background: var(--panel);
+  }
+  article:global([data-reply]) .pull {
+    color: #fff;
+    background: var(--mine);
+  }
   @media (hover: hover) {
-    .unsend {
+    .options {
       opacity: 0;
     }
-    article:hover .unsend,
-    .unsend:focus-visible {
+    article:hover .options,
+    .options:focus-visible {
       opacity: 1;
+    }
+  }
+  @media (hover: none) {
+    article {
+      /* Sideways is for answering. Holding opens the options, not the phone's own menu. */
+      touch-action: pan-y;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    article :global(button) {
+      touch-action: pan-y;
     }
   }
   .notice {

@@ -5,6 +5,7 @@ All photos of a message, loaded while scrolling.
 <script lang="ts">
   import { api, errorText } from '../api.ts';
   import type { MessagePhoto } from '../contracts.ts';
+  import type { Keep } from '../keep.ts';
   import { duration } from '../format.ts';
   import { whenVisible } from '../when-visible.ts';
   import Lightbox from './Lightbox.svelte';
@@ -13,15 +14,16 @@ All photos of a message, loaded while scrolling.
   let {
     messageId,
     count,
-    saveCount,
-    canSave,
+    keepLabel,
+    keep,
     onsave,
     onclose,
   }: {
     messageId: string;
     count: number;
-    saveCount: number;
-    canSave: (photo: MessagePhoto) => boolean;
+    /** Without one, nothing in this message can be saved. */
+    keepLabel?: string;
+    keep: (photo: MessagePhoto) => Keep;
     onsave: () => void;
     onclose: () => void;
   } = $props();
@@ -76,12 +78,19 @@ All photos of a message, loaded while scrolling.
     {#key next}<p class="muted" {@attach whenVisible(loadMore)}>Loading…</p>{/key}
   {/if}
   {#snippet footer()}
-    {#if saveCount}<button class="button quiet" onclick={onsave}>Save all {saveCount}</button>{/if}
+    {#if keepLabel}<button class="button quiet" onclick={onsave}>{keepLabel}</button>{/if}
   {/snippet}
 </Modal>
 
 {#if viewing !== null}
-  <Lightbox {photos} start={viewing} {canSave} onclose={() => (viewing = null)} />
+  <Lightbox
+    {photos}
+    start={viewing}
+    total={count}
+    {keep}
+    onnearend={loadMore}
+    onclose={() => (viewing = null)}
+  />
 {/if}
 
 <style>

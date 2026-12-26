@@ -11,7 +11,8 @@ Connect has its own PostgreSQL database and never touches Immich's. Migrations a
 | `conversation_members` | Who is in a chat, how far they have read, and `joined_seq`: they see only later messages. `muted` turns off notifications                                                                  |
 | `push_subscriptions`   | Where to send notifications for one login: address and keys of the browser. Deleted with the session                                                                                       |
 | `push_keys`            | One row: the key pair that identifies this server to push services. The private key is encrypted                                                                                           |
-| `messages`             | Text, sender, order (`seq`), unsent time, whether recipients may save the photos, and `notice` for lines such as "Ann added Ben"                                                           |
+| `messages`             | Text, sender, order (`seq`), unsent time, whether recipients may save the photos, the message it answers (`reply_to`), and `notice` for lines such as "Ann added Ben"                      |
+| `message_reactions`    | One emoji per person and message. Deleted when the message is unsent                                                                                                                       |
 | `message_assets`       | References to Immich photos: ID, owner, kind and size. When the owner is not the sender, it was sent back to its owner and has no link. `removed_at` is set when the owner locks the photo |
 | `media_grants`         | The share link behind a message's own photos: its ID, encrypted key and state                                                                                                              |
 

@@ -164,6 +164,30 @@ export async function openMessagePhoto(
   return goneIfRefused(immich.openMedia(photo.credential, photo.immich_asset_id, variant, range));
 }
 
+/**
+ * Streams a photo as sharp as the browser can show it. That can be the original with its location, so
+ * people who may not save the photo get the preview instead.
+ */
+export async function openFullPhoto(
+  db: Db,
+  viewer: Viewer,
+  photoId: string,
+  accept: string,
+): Promise<Response> {
+  const photo = await requirePhoto(db, viewer, photoId);
+  const immich = await getImmich();
+  const own = photo.owner_id === viewer.userId;
+  if (own || photo.allow_save || photo.credential.type === 'session') {
+    // The sender's own link may not allow originals, but their login does.
+    const credential: MediaCredential = own
+      ? { type: 'session', token: viewer.immichToken }
+      : photo.credential;
+    const full = await goneIfRefused(immich.openFull(credential, photo.immich_asset_id, accept));
+    if (full) return full;
+  }
+  return goneIfRefused(immich.openMedia(photo.credential, photo.immich_asset_id, 'preview'));
+}
+
 /** The link was deleted in Immich, or the photo is in the trash. */
 async function goneIfRefused<T>(request: Promise<T>): Promise<T> {
   try {
@@ -175,8 +199,10 @@ async function goneIfRefused<T>(request: Promise<T>): Promise<T> {
 }
 
 /**
- * Copies the original file into the viewer's own Immich library, if the sender allowed it. Streamed
- * from Immich to Immich: Connect keeps nothing.
+ * Puts a photo into the viewer's own Immich. Their own photo only joins the album. Someone else's is
+ * copied, original and all, streamed from Immich to Immich: Connect keeps nothing. Copying needs
+ * either the permission of the sender, or to be the one who sent a photo of the other person: then
+ * Immich itself decides, as it does when they download it there.
  */
 export async function savePhoto(
   db: Db,
@@ -185,13 +211,20 @@ export async function savePhoto(
   albumId?: string,
 ): Promise<SavePhotoResult['result']> {
   const photo = await requirePhoto(db, viewer, photoId);
-  if (photo.owner_id === viewer.userId)
-    throw new AppError('invalid_request', 'This photo is already yours');
-  if (!photo.allow_save || photo.credential.type !== 'share')
-    throw new AppError('forbidden', 'The sender did not allow saving');
   const immich = await getImmich();
+  if (photo.owner_id === viewer.userId) {
+    if (!albumId) throw new AppError('invalid_request', 'This photo is already yours');
+    const asset = await immich.getAsset(viewer.immichToken, photo.immich_asset_id);
+    if (asset?.trashed) return 'trashed';
+    if (!asset?.shareable) throw unavailable();
+    await immich.addToAlbum(viewer.immichToken, albumId, [asset.id]);
+    return 'added';
+  }
+  const sentByMe = photo.sender_id === viewer.userId;
+  if (!sentByMe && !photo.allow_save)
+    throw new AppError('forbidden', 'The sender did not allow saving');
   const original = await goneIfRefused(
-    immich.openOriginal(photo.credential.key, photo.immich_asset_id),
+    immich.openOriginal(photo.credential, photo.immich_asset_id),
   );
   let copy: { id: string; duplicate: boolean };
   try {

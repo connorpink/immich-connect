@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import type { Selectable } from 'kysely';
+import type { Selectable, Transaction } from 'kysely';
 import {
+  MAX_QUOTE_LENGTH,
   PHOTOS_IN_CHAT,
   type Message,
   type MessagePhoto,
+  type Quote,
+  type ReactionEmoji,
   type SendMessageRequest,
 } from '#lib/contracts.ts';
 import type { Db } from './db/index.ts';
@@ -26,10 +29,10 @@ import { notifyLater } from './push.ts';
 const PAGE_SIZE = 50;
 const GALLERY_PAGE_SIZE = 100;
 
-/** Oldest first. Callers must have checked membership. */
-export async function loadMessages(db: Db, ids: string[]): Promise<Message[]> {
+/** Oldest first. Callers must have checked that this viewer may see these messages. */
+export async function loadMessages(db: Db, viewer: Viewer, ids: string[]): Promise<Message[]> {
   if (ids.length === 0) return [];
-  const [messages, photos, counts] = await Promise.all([
+  const [messages, photos, counts, quotes, reactions] = await Promise.all([
     db
       .selectFrom('messages')
       .innerJoin('users', 'users.id', 'messages.sender_id')
@@ -59,6 +62,20 @@ export async function loadMessages(db: Db, ids: string[]): Promise<Message[]> {
       .where('message_id', 'in', ids)
       .groupBy('message_id')
       .execute(),
+    loadQuotes(db, viewer, ids),
+    db
+      .selectFrom('message_reactions as reaction')
+      .innerJoin('users', 'users.id', 'reaction.user_id')
+      .select([
+        'reaction.message_id',
+        'reaction.user_id as userId',
+        'reaction.emoji',
+        'users.display_name as name',
+      ])
+      .where('reaction.message_id', 'in', ids)
+      .orderBy('reaction.created_at')
+      .orderBy('reaction.user_id')
+      .execute(),
   ]);
   return messages.map((message) => ({
     id: message.id,
@@ -82,7 +99,135 @@ export async function loadMessages(db: Db, ids: string[]): Promise<Message[]> {
     photoCount: message.deleted_at
       ? 0
       : (counts.find((row) => row.message_id === message.id)?.count ?? 0),
+    senderPhotoCount: message.deleted_at
+      ? 0
+      : (counts.find((row) => row.message_id === message.id)?.from_sender ?? 0),
+    replyTo: message.deleted_at ? null : (quotes.get(message.id) ?? null),
+    reactions: message.deleted_at
+      ? []
+      : reactions.filter((reaction) => reaction.message_id === message.id),
   }));
+}
+
+/**
+ * The messages that these ones answer, by the ID of the answer. Leaves out what the viewer may not
+ * see: in a group, someone added later can read a reply but not the older message in it.
+ */
+async function loadQuotes(db: Db, viewer: Viewer, ids: string[]): Promise<Map<string, Quote>> {
+  const quoted = await db
+    .selectFrom('messages as answer')
+    .innerJoin('messages as quoted', 'quoted.id', 'answer.reply_to')
+    .innerJoin('users', 'users.id', 'quoted.sender_id')
+    .innerJoin('conversation_members as member', (join) =>
+      join
+        .onRef('member.conversation_id', '=', 'quoted.conversation_id')
+        .on('member.user_id', '=', viewer.userId)
+        .onRef('member.joined_seq', '<', 'quoted.seq'),
+    )
+    .select([
+      'answer.id as answer_id',
+      'quoted.id',
+      'quoted.seq',
+      'quoted.sender_id',
+      'quoted.body',
+      'quoted.deleted_at',
+      'users.display_name',
+    ])
+    .where('answer.id', 'in', ids)
+    .execute();
+  if (quoted.length === 0) return new Map();
+  const photos = await db
+    .selectFrom('message_assets')
+    .selectAll()
+    .where(
+      'message_id',
+      'in',
+      quoted.map(({ id }) => id),
+    )
+    .where('position', '=', 0)
+    .execute();
+  return new Map(
+    quoted.map((message) => {
+      const photo = photos.find(({ message_id }) => message_id === message.id);
+      const unsent = message.deleted_at !== null;
+      return [
+        message.answer_id,
+        {
+          id: message.id,
+          seq: message.seq,
+          senderId: message.sender_id,
+          senderName: message.display_name,
+          body: unsent ? '' : [...message.body].slice(0, MAX_QUOTE_LENGTH).join(''),
+          photo: unsent || !photo ? null : toMessagePhoto(photo),
+          unsent,
+        },
+      ];
+    }),
+  );
+}
+
+/** Every operation on an existing message starts here: the viewer must be able to see it. */
+async function requireMessage(
+  db: Db | Transaction<Database>,
+  viewer: Viewer,
+  messageId: string,
+  conversationId?: string,
+) {
+  const message = await db
+    .selectFrom('messages')
+    .select(['conversation_id', 'deleted_at', 'notice', 'seq'])
+    .where('id', '=', messageId)
+    .$if(conversationId !== undefined, (query) =>
+      query.where('conversation_id', '=', conversationId!),
+    )
+    .executeTakeFirst();
+  if (!message) throw notFound('Message');
+  const { joined_seq } = await requireMember(db, viewer, message.conversation_id);
+  if (message.seq <= joined_seq) throw notFound('Message');
+  return message;
+}
+
+/** One message, for apps that were told it changed. */
+export async function getMessage(db: Db, viewer: Viewer, messageId: string): Promise<Message> {
+  await requireMessage(db, viewer, messageId);
+  return (await loadMessages(db, viewer, [messageId]))[0]!;
+}
+
+/** Sets this person's one reaction to a message, or takes it back. */
+export async function react(
+  db: Db,
+  viewer: Viewer,
+  messageId: string,
+  emoji: ReactionEmoji | null,
+): Promise<Message> {
+  const { conversation_id: conversationId } = await requireMessage(db, viewer, messageId);
+  await db.transaction().execute(async (trx) => {
+    await lockConversation(trx, conversationId);
+    // Checked again, because they may have been removed or the message unsent a moment ago.
+    const message = await requireMessage(trx, viewer, messageId);
+    if (message.deleted_at || message.notice)
+      throw new AppError('invalid_request', 'You cannot react to this message');
+    if (emoji === null)
+      await trx
+        .deleteFrom('message_reactions')
+        .where('message_id', '=', messageId)
+        .where('user_id', '=', viewer.userId)
+        .execute();
+    else
+      await trx
+        .insertInto('message_reactions')
+        .values({ message_id: messageId, user_id: viewer.userId, emoji })
+        .onConflict((conflict) =>
+          conflict.columns(['message_id', 'user_id']).doUpdateSet({ emoji }),
+        )
+        .execute();
+  });
+  await publish(db, await memberIds(db, conversationId), {
+    type: 'message',
+    conversationId,
+    messageId,
+  });
+  return (await loadMessages(db, viewer, [messageId]))[0]!;
 }
 
 /** Leaves out the Immich ID, which recipients have no use for. */
@@ -97,14 +242,7 @@ const toMessagePhoto = (photo: Selectable<Database['message_assets']>): MessageP
 
 /** Everything shared in one message, in the order it was picked. */
 export async function listMessagePhotos(db: Db, viewer: Viewer, messageId: string, after = -1) {
-  const message = await db
-    .selectFrom('messages')
-    .select(['conversation_id', 'deleted_at', 'seq'])
-    .where('id', '=', messageId)
-    .executeTakeFirst();
-  if (!message) throw notFound('Message');
-  const { joined_seq } = await requireMember(db, viewer, message.conversation_id);
-  if (message.seq <= joined_seq) throw notFound('Message');
+  const message = await requireMessage(db, viewer, messageId);
   if (message.deleted_at) return { photos: [], next: null };
   const rows = await db
     .selectFrom('message_assets')
@@ -139,7 +277,7 @@ export async function listMessages(
     .limit(PAGE_SIZE + 1)
     .execute();
   const ids = rows.slice(0, PAGE_SIZE).map((row) => row.id);
-  return { messages: await loadMessages(db, ids), hasMore: rows.length > PAGE_SIZE };
+  return { messages: await loadMessages(db, viewer, ids), hasMore: rows.length > PAGE_SIZE };
 }
 
 /**
@@ -156,6 +294,11 @@ export async function sendMessage(
   const repeated = await findByClientId(db, viewer, conversationId, input.clientId);
   if (repeated) return repeated;
 
+  if (input.replyTo) {
+    const quoted = await requireMessage(db, viewer, input.replyTo, conversationId);
+    if (quoted.deleted_at || quoted.notice)
+      throw new AppError('invalid_request', 'The message you are replying to is gone');
+  }
   const other =
     kind === 'direct' && input.assetIds.length
       ? await otherPerson(db, viewer, conversationId)
@@ -178,6 +321,7 @@ export async function sendMessage(
           client_id: input.clientId,
           body: input.body,
           allow_save: input.allowSave && own.length > 0,
+          reply_to: input.replyTo ?? null,
         })
         .returning(['seq', 'created_at'])
         .executeTakeFirstOrThrow();
@@ -231,7 +375,7 @@ export async function sendMessage(
   notifyLater(db, messageId);
   if (assets.length) await removeFromOutbox(db, viewer, input.assetIds);
   await publish(db, await memberIds(db, conversationId), { type: 'message', conversationId });
-  return (await loadMessages(db, [messageId]))[0]!;
+  return (await loadMessages(db, viewer, [messageId]))[0]!;
 }
 
 /** The other person in a direct chat. */
@@ -275,7 +419,7 @@ async function findByClientId(
   if (!row) return null;
   if (row.conversation_id !== conversationId)
     throw new AppError('invalid_request', 'This client ID was already used');
-  return (await loadMessages(db, [row.id]))[0] ?? null;
+  return (await loadMessages(db, viewer, [row.id]))[0] ?? null;
 }
 
 /** Erases the text and stops access to the photos. Only the sender can do this. */
@@ -291,8 +435,13 @@ export async function unsendMessage(db: Db, viewer: Viewer, messageId: string) {
     .executeTakeFirst();
   if (!message) throw notFound('Message');
   await revokeMessageMedia(db, messageId);
+  await db.deleteFrom('message_reactions').where('message_id', '=', messageId).execute();
   const conversationId = message.conversation_id;
-  await publish(db, await memberIds(db, conversationId), { type: 'message', conversationId });
+  await publish(db, await memberIds(db, conversationId), {
+    type: 'message',
+    conversationId,
+    messageId,
+  });
 }
 
 /** Moves the read position forward, never back, and never past the last message. */

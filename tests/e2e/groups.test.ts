@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { createPerson } from '../integration/people.ts';
-import { signIn } from './helpers.ts';
+import { choose, signIn } from './helpers.ts';
 
 type SignedIn = Awaited<ReturnType<typeof signIn>>;
 
@@ -62,7 +62,7 @@ test('a group chats, saves photos, and people come and go', async ({ browser }) 
   await alice.page.getByRole('button', { name: 'Send', exact: true }).click();
   const received = bob.page.getByRole('article').last();
   await expect(received.getByText(aliceName)).toBeVisible();
-  await received.getByRole('button', { name: 'Save' }).click();
+  await choose(received, 'Save to my Immich');
   const saving = bob.page.getByRole('dialog', { name: 'Save to my Immich' });
   await saving.getByLabel('New album').check();
   await saving.getByLabel('Album name').fill(title);
@@ -86,7 +86,14 @@ test('a group chats, saves photos, and people come and go', async ({ browser }) 
   await alice.page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(bob.page.getByRole('article')).toHaveCount(2);
   await expect(bob.page.getByRole('article').last().getByLabel('Open photo')).toBeVisible();
-  await expect(bob.page.getByRole('article').last().getByLabel('Save')).toHaveCount(0);
+  await bob.page.getByRole('article').last().hover();
+  await bob.page.getByRole('article').last().getByLabel('Message options').click();
+  const options = bob.page.getByRole('dialog', { name: 'Message options' });
+  await expect(options.getByRole('button', { name: 'Reply' })).toBeVisible();
+  await expect(options.getByRole('button', { name: /Save|album/ })).toHaveCount(0);
+  await expect(options.getByRole('button', { name: 'Unsend' })).toHaveCount(0);
+  await checkAccessibility(bob.page, 'message options');
+  await bob.page.keyboard.press('Escape');
 
   await alice.page.getByRole('textbox', { name: 'Message' }).fill('all here?');
   await alice.page.keyboard.press('Enter');
