@@ -29,6 +29,12 @@ const DEVICE = {
   devicetype: 'Server',
 };
 
+/**
+ * Shows a photo as it was cropped or turned in Immich, if it was. Links always do, but logins must ask:
+ * without this, people would see something else than what they send.
+ */
+const AS_EDITED = 'edited=true';
+
 const toUser = (dto: z.infer<typeof schemas.user>): ImmichUser => ({
   id: dto.id,
   name: dto.name?.trim() || 'Unnamed user',
@@ -435,7 +441,10 @@ export function createV4Gateway(immichUrl: string): ImmichGateway {
         sdk.getAssetInfo({ id: assetId }, { ...options(), headers: { ...DEVICE, ...headers } }),
       );
       return {
-        response: await openFile(`/assets/${encodeURIComponent(assetId)}/original`, headers),
+        response: await openFile(
+          `/assets/${encodeURIComponent(assetId)}/original?${AS_EDITED}`,
+          headers,
+        ),
         fileName: details.originalFileName,
         takenAt: details.fileCreatedAt,
         modifiedAt: details.fileModifiedAt,
@@ -502,7 +511,7 @@ export function createV4Gateway(immichUrl: string): ImmichGateway {
       const path =
         variant === 'video'
           ? `/assets/${id}/video/playback`
-          : `/assets/${id}/thumbnail?size=${variant}`;
+          : `/assets/${id}/thumbnail?size=${variant}&${AS_EDITED}`;
       const headers = authorize(credential);
       if (range) headers.range = range;
       return openFile(path, headers);
@@ -511,14 +520,13 @@ export function createV4Gateway(immichUrl: string): ImmichGateway {
     async openFull(credential, assetId, accept) {
       const path = `/assets/${encodeURIComponent(assetId)}`;
       const headers = authorize(credential);
-      // Links always show a photo as it was edited in Immich. Logins must ask for that.
       try {
-        return await openFile(`${path}/thumbnail?size=fullsize&edited=true`, headers);
+        return await openFile(`${path}/thumbnail?size=fullsize&${AS_EDITED}`, headers);
       } catch (error) {
         // Immich answers with a redirect when it made no such version, which is the default.
         if (!(error instanceof ImmichError) || error.reason !== 'rejected') throw error;
       }
-      const original = await openFile(`${path}/original?edited=true`, headers);
+      const original = await openFile(`${path}/original?${AS_EDITED}`, headers);
       if (canShow(original.headers.get('content-type') ?? '', accept)) return original;
       await original.body?.cancel();
       return null;
