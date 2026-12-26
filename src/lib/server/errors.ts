@@ -4,6 +4,7 @@ export type ErrorCode =
   | 'unauthenticated'
   | 'forbidden'
   | 'not_found'
+  | 'already_sent'
   | 'photo_unavailable'
   | 'rate_limited'
   | 'immich_unavailable'
@@ -14,6 +15,7 @@ const STATUS: Record<ErrorCode, number> = {
   unauthenticated: 401,
   forbidden: 403,
   not_found: 404,
+  already_sent: 409,
   photo_unavailable: 410,
   rate_limited: 429,
   immich_unavailable: 503,
@@ -27,6 +29,8 @@ export class AppError extends Error {
   constructor(
     readonly code: ErrorCode,
     message: string,
+    /** Sent along, for programs that can use more than the code. */
+    readonly details: Record<string, unknown> = {},
   ) {
     super(message);
     this.status = STATUS[code];

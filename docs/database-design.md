@@ -20,7 +20,7 @@ Connect has its own PostgreSQL database and never touches Immich's. Migrations a
 
 - **Separate user IDs**, so another login method can be added without changing messages.
 - **`seq` orders messages**, not time. Sends and group changes lock their conversation, so a lower number never appears after a higher one, and nobody can send after being removed.
-- **`client_id` is unique per sender**, so a retried send creates one message.
+- **`client_id` is unique per sender**, so a retried send creates one message. See [ADR 16](adr/0016-sending-again.md).
 - **Unsent messages** keep an empty row, so the chat can show that something was removed. The text is erased.
 - **Link states:** `active`, then `revoke_pending` (key erased, link not yet deleted in Immich), then `revoked`.
 

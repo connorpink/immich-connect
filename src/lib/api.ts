@@ -6,6 +6,13 @@ import * as c from './contracts.ts';
 /** A failed request. The message is meant to be shown to the user. */
 export class RequestError extends Error {}
 
+/** An earlier try of this message arrived with different content. */
+export class AlreadySentError extends RequestError {
+  constructor(readonly answer: z.infer<typeof c.AlreadySent>) {
+    super(answer.error.message);
+  }
+}
+
 /** Sends one request. Goes to the login page when the session has ended. */
 async function request(path: string, init?: RequestInit): Promise<Response> {
   let response: Response;
@@ -16,7 +23,10 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
   }
   if (response.ok) return response;
   if (response.status === 401 && path !== '/auth/login') await goto(resolve('/login'));
-  const body = c.ApiError.safeParse(await response.json().catch(() => null));
+  const answer: unknown = await response.json().catch(() => null);
+  const conflict = c.AlreadySent.safeParse(answer);
+  if (conflict.success) throw new AlreadySentError(conflict.data);
+  const body = c.ApiError.safeParse(answer);
   throw new RequestError(body.success ? body.data.error.message : 'Something went wrong');
 }
 
