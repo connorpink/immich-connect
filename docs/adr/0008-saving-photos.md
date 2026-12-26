@@ -4,6 +4,8 @@
 
 **Why.** Immich does not let users put someone else's photo in their own album without a shared album or partner sharing. A copy also survives when the sender unsends the message or deletes the photo. Immich compares checksums, so a photo the recipient already has is not stored twice.
 
+**Edited photos.** A photo that was cropped or turned in Immich is shown, sent and saved that way. What was cropped away stays with its owner.
+
 **The sender decides**, because an original contains its location and camera details, while the previews shown in a chat do not. The choice is made when sending. It is on by default and remembered per browser.
 
 **Videos.** Immich plays the original of a video it did not have to convert, with its location. Without permission to save, Connect plays only converted copies, and refuses to send a video that has none. Removing the details from the original on the way was the alternative: it would keep such videos playable, but needs a parser for every video format, and an overlooked field would leak silently.

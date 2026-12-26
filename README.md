@@ -80,6 +80,8 @@ By default it listens on the server itself only, at port 13200. To make it reach
 - **Set `ADDRESS_HEADER`** to the header in which the proxy passes on the visitor's address, usually `X-Forwarded-For`. Without it, all visitors look the same and share one login limit, so a stranger who keeps trying passwords can keep everyone from logging in.
 - Turn off response buffering for `/api/v1/events`.
 
+**Why is a video sideways?** Browsers play the copy that Immich converted. With hardware decoding (seen with Intel Quick Sync on Immich 4.0.1), Immich can lose the note that says which way up a video is. Turn off “Hardware decoding” under Administration → Settings → Video Transcoding, then convert the affected videos again with “Refresh encoded videos” in Immich.
+
 **Can it harm my photos?** Connect refuses to send Immich any request that deletes, trashes, edits or replaces a photo, or deletes an album. A [test](tests/integration/data-safety.test.ts) uses every feature and checks that the libraries are unchanged. See [security](docs/security.md). Keep backups anyway.
 
 ### Compose file

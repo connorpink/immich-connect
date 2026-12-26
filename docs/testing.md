@@ -23,6 +23,7 @@
 - `push.test.ts` starts a second Connect and an imitation of a push service. It decrypts what arrives and checks who gets a notification, what it reveals and where the server may send. It waits for the recheck interval too.
 - `search.test.ts` covers finding messages and the photos of a chat, and what stays hidden there.
 - `devices.test.ts` covers my own account, the list of logins and ending one from another.
+- `photo-edits.test.ts` covers photos that were cropped or turned in Immich.
 - `edits.test.ts` covers changing sent messages and answering one photo.
 - `retries.test.ts` covers sending again after a lost answer, with and without changes.
 - `migrations.test.ts` upgrades a database that holds data from the first version.
