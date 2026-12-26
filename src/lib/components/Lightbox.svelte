@@ -5,6 +5,7 @@ pull down to close. A mouse uses the buttons, the wheel and a double click. Zoom
 not by the browser, which would enlarge the buttons too and stay zoomed afterwards.
 -->
 <script lang="ts">
+  import { api } from '../api.ts';
   import type { MessagePhoto } from '../contracts.ts';
   import type { Keep } from '../keep.ts';
   import { FITTED, fit, maxScale, pinch, settle, toggleZoom, zoomAt } from '../zoom.ts';
@@ -59,6 +60,9 @@ not by the browser, which would enlarge the buttons too and stay zoomed afterwar
   let sizes = $state<Record<string, Size>>({});
   let sharp = $state<Record<string, true>>({});
 
+  /** Why a video does not play, by its ID. */
+  let problems = $state<Record<string, string>>({});
+
   const photo = $derived(photos[index]!);
   const offered = $derived(keep(photo));
   const shown = $derived(
@@ -97,6 +101,11 @@ not by the browser, which would enlarge the buttons too and stay zoomed afterwar
       () => (sharp[id] = true),
       () => {},
     );
+  }
+
+  /** Such as a video of which only the original exists, when the sender did not allow saving. */
+  async function explain(id: string) {
+    problems[id] = (await api.videoProblem(id)) ?? 'This device cannot play this video';
   }
 
   // Everything below follows the fingers. `mode` is what the current touch turned out to be.
@@ -304,7 +313,9 @@ not by the browser, which would enlarge the buttons too and stay zoomed afterwar
         inert={!current}
         style:translate="calc({(at - index) * 100}% + {(at - index) * 16 + drag.x}px) {drag.y}px"
       >
-        {#if item.kind === 'video' && current}
+        {#if item.kind === 'video' && current && problems[item.id]}
+          <p class="problem" role="alert">{problems[item.id]}</p>
+        {:else if item.kind === 'video' && current}
           <!-- Opened by pressing play, so starting right away is expected. -->
           <!-- svelte-ignore a11y_media_has_caption, a11y_autoplay -->
           <video
@@ -313,6 +324,7 @@ not by the browser, which would enlarge the buttons too and stay zoomed afterwar
             controls
             autoplay
             playsinline
+            onerror={() => explain(item.id)}
           ></video>
         {:else}
           <img
@@ -370,6 +382,16 @@ not by the browser, which would enlarge the buttons too and stay zoomed afterwar
 {/if}
 
 <style>
+  .problem {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    height: fit-content;
+    max-width: 36ch;
+    padding: 24px;
+    text-align: center;
+    color: #fff;
+  }
   dialog {
     width: 100vw;
     height: 100dvh;

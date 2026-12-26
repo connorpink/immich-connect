@@ -1,6 +1,6 @@
 import { getConfig } from '#lib/server/config.ts';
 import { randomToken, sha256 } from '#lib/server/crypto.ts';
-import { cookieSecurity } from '#lib/server/http.ts';
+import { clientAddress, cookieSecurity } from '#lib/server/http.ts';
 import { getImmich } from '#lib/server/immich/index.ts';
 import { describeError, log } from '#lib/server/log.ts';
 import { loginLimiter } from '#lib/server/rate-limit.ts';
@@ -15,7 +15,7 @@ export const GET: RequestHandler = async (event) => {
   const verifier = randomToken();
   let location: string;
   try {
-    loginLimiter.check(`oidc:${event.getClientAddress()}`);
+    loginLimiter.check(`oidc:${clientAddress(event)}`);
     location = await (
       await getImmich()
     ).startOidc({

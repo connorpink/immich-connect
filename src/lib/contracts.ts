@@ -24,6 +24,9 @@ export const REACTIONS = {
 } as const;
 export type ReactionEmoji = keyof typeof REACTIONS;
 
+/** Text for the database, which cannot store the null character. */
+const Text = z.string().refine((text) => !text.includes('\0'), 'contains a null character');
+
 export const Person = z.object({
   /** Immich user ID. */
   id: z.uuid(),
@@ -128,12 +131,12 @@ const People = z
   .array(z.uuid())
   .min(1)
   .max(MAX_GROUP_SIZE - 1);
-const Title = z.string().trim().max(MAX_TITLE_LENGTH);
+const Title = Text.trim().max(MAX_TITLE_LENGTH);
 export const CreateGroupRequest = z.object({ title: Title.default(''), immichUserIds: People });
 /** An empty title goes back to showing the members' names. */
 export const RenameGroupRequest = z.object({ title: Title });
 export const AddMembersRequest = z.object({ immichUserIds: People });
-export const CreateAlbumRequest = z.object({ name: z.string().trim().min(1).max(200) });
+export const CreateAlbumRequest = z.object({ name: Text.trim().min(1).max(200) });
 export const SavePhotoRequest = z.object({ albumId: z.uuid().optional() });
 export const SavePhotoResult = z.object({
   /**
@@ -149,7 +152,7 @@ export const SendMessageRequest = z
   .object({
     /** Chosen by the client. Sending the same one twice creates one message. */
     clientId: z.uuid(),
-    body: z.string().trim().max(MAX_MESSAGE_LENGTH).default(''),
+    body: Text.trim().max(MAX_MESSAGE_LENGTH).default(''),
     assetIds: z.array(z.uuid()).max(MAX_PHOTOS_PER_MESSAGE).default([]),
     allowSave: z.boolean().default(false),
     /** The message this one answers. */
@@ -204,7 +207,7 @@ export const SharedPhotoPage = z.object({
 });
 /** Finds messages that contain all of these words. */
 export const SearchRequest = z.object({
-  query: z.string().trim().min(1).max(MAX_SEARCH_LENGTH),
+  query: Text.trim().min(1).max(MAX_SEARCH_LENGTH),
   /** Leave out to search all chats. */
   conversationId: z.uuid().optional(),
   /** For the next page: the `seq` of the first message of this one. */

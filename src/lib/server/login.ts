@@ -2,7 +2,7 @@ import type { RequestEvent } from '@sveltejs/kit';
 import { getDb } from './db/index.ts';
 import { describeDevice } from './device.ts';
 import { setSessionCookie } from './http.ts';
-import { createSession } from './identity.ts';
+import { createSession, endExpiredSessions } from './identity.ts';
 import type { ImmichSession } from './immich/index.ts';
 import { describeError, log } from './log.ts';
 import { finishRevocations, recheckSharedPhotos } from './media.ts';
@@ -19,8 +19,9 @@ export async function completeLogin(event: RequestEvent, session: ImmichSession)
     describeDevice(event.request.headers.get('user-agent')),
   );
   setSessionCookie(event, cookie, expiresAt);
-  // Work that needed this user's Immich session. Login does not wait for it.
+  // Login does not wait for any of this.
   void (async () => {
+    await endExpiredSessions(db);
     await finishRevocations(db, userId, session.token);
     await recheckSharedPhotos(db, userId);
   })().catch((error) => log.warn('login follow-up failed', { reason: describeError(error) }));

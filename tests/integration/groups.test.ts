@@ -155,3 +155,16 @@ it('never shows a message sent by someone after they were removed', async () => 
   expect(removedAt).toBeGreaterThan(-1);
   expect(messages.slice(removedAt + 1)).toEqual([]);
 });
+
+it('limits how often one person can change groups', async () => {
+  const [ann, ben] = await Promise.all([createPerson('Ann'), createPerson('Ben')]);
+  const { id } = await ann.client.post('/groups', { title: 'A', immichUserIds: [ben.immichId] });
+  const rename = (person: TestPerson, title: string) =>
+    person.client.code('PATCH', `/conversations/${id}`, { title });
+  const answers = [];
+  for (let i = 0; i < 60; i++) answers.push(await rename(ann, `Name ${i}`));
+  expect(new Set(answers.slice(0, 59))).toEqual(new Set([204]));
+  expect(answers[59]).toBe(429);
+  expect(await rename(ben, 'B')).toBe(204);
+  await Promise.all([ann.remove(), ben.remove()]);
+});

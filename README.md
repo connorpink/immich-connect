@@ -73,7 +73,11 @@ You need Docker with Compose and the address of an Immich 4 server. Connect chan
 3. Run `docker compose up -d --wait`.
 4. Check that `<ORIGIN>/healthz/ready` answers `{"database":true,"immich":true}`.
 
-By default it listens on the server itself only, at port 13200. To make it reachable, put an HTTPS reverse proxy in front, set `ORIGIN` to the public address, and turn off response buffering for `/api/v1/events`.
+By default it listens on the server itself only, at port 13200. To make it reachable, put an HTTPS reverse proxy in front, and then:
+
+- Set `ORIGIN` to the public address.
+- **Set `ADDRESS_HEADER`** to the header in which the proxy passes on the visitor's address, usually `X-Forwarded-For`. Without it, all visitors look the same and share one login limit, so a stranger who keeps trying passwords can keep everyone from logging in.
+- Turn off response buffering for `/api/v1/events`.
 
 **Can it harm my photos?** Connect refuses to send Immich any request that deletes, trashes, edits or replaces a photo, or deletes an album. A [test](tests/integration/data-safety.test.ts) uses every feature and checks that the libraries are unchanged. See [security](docs/security.md). Keep backups anyway.
 
@@ -96,6 +100,10 @@ services:
       CONNECT_ENCRYPTION_KEY: ${CONNECT_ENCRYPTION_KEY:?}
       PASSWORD_LOGIN: ${PASSWORD_LOGIN:-true}
       ADDRESS_HEADER: ${ADDRESS_HEADER:-}
+      XFF_DEPTH: ${XFF_DEPTH:-1}
+      LOGIN_ATTEMPTS_PER_MINUTE: ${LOGIN_ATTEMPTS_PER_MINUTE:-}
+      PUSH_HOSTS: ${PUSH_HOSTS:-}
+      LOG_LEVEL: ${LOG_LEVEL:-}
     ports: ['${LISTEN:-127.0.0.1:13200}:3000']
     networks: [default, database]
     depends_on:
@@ -170,17 +178,17 @@ Delete the album to turn this off.
 
 ## Settings
 
-| Variable                      | Meaning                                                                                                                      |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `ORIGIN`                      | Public address of Connect, such as `https://connect.example.com`                                                             |
-| `IMMICH_URL`                  | Address at which Connect reaches Immich                                                                                      |
-| `DATABASE_URL`                | PostgreSQL database for Connect. Never use Immich's own                                                                      |
-| `CONNECT_ENCRYPTION_KEY`      | 32 random bytes: `openssl rand -base64 32`. Changing it logs everyone out and breaks shared photos                           |
-| `PASSWORD_LOGIN`              | `false` allows OIDC only. Default `true`                                                                                     |
-| `LOGIN_ATTEMPTS_PER_MINUTE`   | Per client address. Default 10                                                                                               |
-| `LOG_LEVEL`                   | `debug`, `info`, `warn` or `error`. Default `info`                                                                           |
-| `PUSH_HOSTS`                  | Push services that notifications may be sent to, separated by commas. Default: those of Apple, Google, Mozilla and Microsoft |
-| `ADDRESS_HEADER`, `XFF_DEPTH` | Behind a reverse proxy: where to find the client's address. Without it all visitors share one login limit                    |
+| Variable                      | Meaning                                                                                                                                                                                                     |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ORIGIN`                      | Public address of Connect, such as `https://connect.example.com`. A path is not possible                                                                                                                    |
+| `IMMICH_URL`                  | Address at which Connect reaches Immich                                                                                                                                                                     |
+| `DATABASE_URL`                | PostgreSQL database for Connect. Never use Immich's own                                                                                                                                                     |
+| `CONNECT_ENCRYPTION_KEY`      | 32 random bytes: `openssl rand -base64 32`. Changing it logs everyone out and breaks shared photos                                                                                                          |
+| `PASSWORD_LOGIN`              | `false` allows OIDC only. Default `true`                                                                                                                                                                    |
+| `LOGIN_ATTEMPTS_PER_MINUTE`   | Per client address. Default 10                                                                                                                                                                              |
+| `LOG_LEVEL`                   | `debug`, `info`, `warn` or `error`. Default `info`                                                                                                                                                          |
+| `PUSH_HOSTS`                  | Push services that notifications may be sent to, separated by commas. Default: those of Apple, Google, Mozilla and Microsoft                                                                                |
+| `ADDRESS_HEADER`, `XFF_DEPTH` | Behind a reverse proxy: the header with the client's address, and for `X-Forwarded-For` the number of proxies (default 1). Without it, or if the proxy does not send it, all visitors share one login limit |
 
 For OIDC, add `<ORIGIN>/auth/oidc/callback` to the redirect addresses of Immich's provider.
 

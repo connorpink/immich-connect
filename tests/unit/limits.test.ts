@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { SendMessageRequest } from '../../src/lib/contracts.ts';
+import { CreateGroupRequest, SearchRequest, SendMessageRequest } from '../../src/lib/contracts.ts';
 import { ExpiringMap } from '../../src/lib/server/expiring-map.ts';
 import { dayLabel, duration } from '../../src/lib/format.ts';
 import { RateLimiter } from '../../src/lib/server/rate-limit.ts';
@@ -30,6 +30,18 @@ it('refuses the same photo twice in one message', () => {
   const id = '3f0b5d0e-6f3a-4f0a-9d5e-0c5f0a5d7a11';
   expect(SendMessageRequest.safeParse({ clientId: id, assetIds: [id] }).success).toBe(true);
   expect(SendMessageRequest.safeParse({ clientId: id, assetIds: [id, id] }).success).toBe(false);
+});
+
+it('refuses the null character, which the database cannot store', () => {
+  const id = '3f0b5d0e-6f3a-4f0a-9d5e-0c5f0a5d7a11';
+  for (const [schema, valid, field] of [
+    [SendMessageRequest, { clientId: id, body: 'a' }, 'body'],
+    [CreateGroupRequest, { immichUserIds: [id], title: 'a' }, 'title'],
+    [SearchRequest, { query: 'a' }, 'query'],
+  ] as const) {
+    expect(schema.safeParse(valid).success).toBe(true);
+    expect(schema.safeParse({ ...valid, [field]: 'a\0b' }).success).toBe(false);
+  }
 });
 
 it('formats days and durations', () => {

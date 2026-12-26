@@ -58,6 +58,30 @@ test('two people chat and share photos live', async ({ browser }) => {
   expect(carol.problems.filter((problem) => !/video|Failed to load/i.test(problem))).toEqual([]);
 });
 
+test('says why a video does not play', async ({ browser }) => {
+  const { page } = await signIn(browser, 'bob', 'password');
+  await openChat(page, 'Carol');
+  const message = 'Only the original exists';
+  await page.route('**/api/v1/media/*/video', (route) =>
+    route.fulfill({ status: 403, json: { error: { code: 'forbidden', message } } }),
+  );
+  const sent = page.getByRole('article').filter({
+    has: page.getByRole('button', { name: 'Play video' }),
+  });
+  if ((await sent.count()) === 0) {
+    await page.getByRole('button', { name: 'Add photos' }).click();
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: /^Video/ })
+      .first()
+      .click();
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+  }
+  await sent.last().getByRole('button', { name: 'Play video' }).click();
+  await expect(page.getByRole('dialog').getByRole('alert')).toHaveText(message);
+});
+
 test('works on a phone-sized screen', async ({ browser }) => {
   const { page } = await signIn(browser, 'alice', 'password');
   await page.setViewportSize({ width: 390, height: 844 });

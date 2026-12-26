@@ -12,6 +12,10 @@ services:
       CONNECT_ENCRYPTION_KEY: ${CONNECT_ENCRYPTION_KEY:?}
       PASSWORD_LOGIN: ${PASSWORD_LOGIN:-true}
       ADDRESS_HEADER: ${ADDRESS_HEADER:-}
+      XFF_DEPTH: ${XFF_DEPTH:-1}
+      LOGIN_ATTEMPTS_PER_MINUTE: ${LOGIN_ATTEMPTS_PER_MINUTE:-}
+      PUSH_HOSTS: ${PUSH_HOSTS:-}
+      LOG_LEVEL: ${LOG_LEVEL:-}
     ports: ['${LISTEN:-127.0.0.1:13200}:3000']
     networks: [default, database]
     depends_on:

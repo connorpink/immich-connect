@@ -390,6 +390,25 @@ export function createV4Gateway(immichUrl: string): ImmichGateway {
       }
     },
 
+    async isConverted(token, assetId, size) {
+      const { assets } = await call('look up converted video', schemas.assetPage, () =>
+        sdk.searchAssets(
+          {
+            metadataSearchDto: {
+              size: 1,
+              filter: {
+                id: { eq: assetId },
+                isEncoded: { eq: true },
+                ...(size === undefined ? {} : { fileSizeInBytes: { ne: size } }),
+              },
+            },
+          },
+          options(token),
+        ),
+      );
+      return assets.items.length > 0;
+    },
+
     async createShare(token, assetIds, { originals } = { originals: false }) {
       return call('create share link', schemas.share, () =>
         sdk.createSharedLink(

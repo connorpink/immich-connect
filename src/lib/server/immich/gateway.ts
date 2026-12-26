@@ -123,6 +123,12 @@ export interface ImmichGateway {
   openPersonThumbnail(token: string, personId: string): Promise<Response>;
   /** Null when the asset does not exist or this user may not see it. */
   getAsset(token: string, assetId: string): Promise<ImmichAsset | null>;
+  /**
+   * Whether Immich made a copy of this video for playing. Without one, `openMedia` gives the original
+   * itself. With `size`, also checks that a file of that many bytes is not the original. Only for the
+   * owner; false when unknown.
+   */
+  isConverted(token: string, assetId: string, size?: number): Promise<boolean>;
   createShare(
     token: string,
     assetIds: string[],

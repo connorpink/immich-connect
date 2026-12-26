@@ -19,6 +19,7 @@ import { publish } from './events.ts';
 import type { Viewer } from './identity.ts';
 import { describeError, log } from './log.ts';
 import {
+  requireConverted,
   requireShareable,
   revokeMessageMedia,
   sealSecret,
@@ -390,6 +391,13 @@ export async function sendMessage(
       : null;
   const assets = await requireShareable(viewer, other, input.assetIds);
   const own = assets.filter((asset) => asset.ownerUserId === viewer.userId).map(({ id }) => id);
+  if (!input.allowSave) {
+    const videos = assets.filter(({ id, kind }) => kind === 'video' && own.includes(id));
+    await requireConverted(
+      viewer,
+      videos.map(({ id }) => id),
+    );
+  }
   const messageId = randomUUID();
   // The link is created first, because a message must never exist without working photos.
   const grant = own.length ? await sharedLinks.grant(viewer, own, input.allowSave) : null;

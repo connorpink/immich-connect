@@ -33,6 +33,22 @@ export const cookieSecurity = () => ({
   sameSite: 'lax' as const,
 });
 
+let warnedAboutAddress = false;
+/**
+ * The client's address, for limiting login attempts. When ADDRESS_HEADER or XFF_DEPTH does not fit
+ * the proxy, all such requests share one limit: logging in keeps working, and nobody gains attempts.
+ */
+export function clientAddress(event: Pick<RequestEvent, 'getClientAddress'>): string {
+  try {
+    return event.getClientAddress();
+  } catch {
+    if (!warnedAboutAddress)
+      log.warn('no client address: check that the proxy sends ADDRESS_HEADER, and XFF_DEPTH');
+    warnedAboutAddress = true;
+    return 'unknown';
+  }
+}
+
 /** Turns any error into an answer that reveals nothing internal. Details go to the log. */
 export function errorResponse(error: unknown, requestId: string): Response {
   const respond = (code: ErrorCode, message: string, status: number) =>
