@@ -39,7 +39,7 @@ A test that cannot fail proves nothing. `stack.sh mutate` copies the code, remov
 ## Not covered
 
 - Authentik itself. Dex stands in for it.
-- Pinching with real touches in Safari's engine. There the tests send the same events by script; in Chromium they also use real touches.
+- Pinching and dragging the page with real touches in Safari's engine. There the tests send the same events by script; in Chromium they also use real touches.
 - Video decoding, because headless Chromium lacks the codec. The test checks that byte ranges are served.
 - CI on GitHub runs only the first two rows. Run the others before a release.
 - The push services of Apple, Google and Mozilla, and tapping a notification on a real phone. The browser tests imitate both, on Android only.

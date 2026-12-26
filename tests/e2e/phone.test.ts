@@ -314,13 +314,10 @@ test('zooming into a photo enlarges only the photo', async ({ browser }) => {
   expect(problems).toEqual([]);
 });
 
-test('real fingers zoom, swipe and answer too', async ({ browser, browserName }) => {
-  test.skip(browserName !== 'chromium', 'only Chromium can imitate real touches');
-  const { page, problems } = await signIn(browser, ben.email, 'password');
-  await page.getByRole('link', { name: new RegExp(ann.name) }).click();
-  await expect(newest(page)).toBeInViewport();
+/** Real touches, which only Chromium can imitate: one list of spots per step. */
+async function realFingers(page: Page) {
   const devtools = await page.context().newCDPSession(page);
-  const fingers = async (...steps: [number, number][][]) => {
+  return async (...steps: [number, number][][]) => {
     for (const [i, points] of steps.entries())
       await devtools.send('Input.dispatchTouchEvent', {
         type: i ? 'touchMove' : 'touchStart',
@@ -328,12 +325,108 @@ test('real fingers zoom, swipe and answer too', async ({ browser, browserName })
       });
     await devtools.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   };
-  /** Many small steps, as a finger makes them. */
-  const line = (from: [number, number], to: [number, number]) =>
-    Array.from({ length: 11 }, (_, i): [number, number] => [
-      from[0] + ((to[0] - from[0]) * i) / 10,
-      from[1] + ((to[1] - from[1]) * i) / 10,
-    ]);
+}
+/** Many small steps, as a finger makes them. */
+const line = (from: [number, number], to: [number, number]) =>
+  Array.from({ length: 11 }, (_, i): [number, number] => [
+    from[0] + ((to[0] - from[0]) * i) / 10,
+    from[1] + ((to[1] - from[1]) * i) / 10,
+  ]);
+
+/** Whether the app keeps the browser from acting on fingers that move across this element. */
+const isHeld = (target: Locator, count: number) =>
+  target.evaluate((node, touches) => {
+    const event = new Event('touchmove', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'touches', { value: Array(touches).fill({}) });
+    return !node.dispatchEvent(event);
+  }, count);
+
+test('the page stays put like an app, and long lists still scroll', async ({
+  browser,
+  browserName,
+}) => {
+  const [me, other] = await Promise.all([createPerson('Lea'), createPerson(`Tom ${Date.now()}`)]);
+  const { id } = await me.client.post('/conversations', { immichUserId: other.immichId });
+  await send(other, id, { body: 'Only line' });
+  const { page, problems } = await signIn(browser, me.email, 'password');
+  const list = page.getByRole('navigation', { name: 'Chats' });
+  const title = page.getByRole('heading', { name: 'Chats' });
+  const bottom = page.getByRole('button', { name: 'Log out' });
+  await expect(list.getByRole('link')).toHaveCount(1);
+  const pageState = () =>
+    page.evaluate(() => ({
+      scale: Math.round(visualViewport!.scale * 100) / 100,
+      top: Math.round(scrollY + visualViewport!.offsetTop),
+      spare: document.documentElement.scrollHeight - document.documentElement.clientHeight,
+    }));
+  const still = { scale: 1, top: 0, spare: 0 };
+  const { width, height } = page.viewportSize()!;
+  const spread = () => {
+    const left = line([width / 2 - 20, height / 2], [width / 2 - 150, height / 2]);
+    const right = line([width / 2 + 20, height / 2], [width / 2 + 150, height / 2]);
+    return left.map((point, i) => [point, right[i]!]);
+  };
+  const real = browserName === 'chromium' ? await realFingers(page) : null;
+
+  await real?.(...spread());
+  await real?.(...line([width / 2, 40], [width / 2, 500]).map((point) => [point]));
+  expect(await pageState()).toEqual(still);
+  // A list that fits has nothing to scroll, so no drag moves anything.
+  for (const part of [title, list, list.getByRole('link'), bottom])
+    expect(await isHeld(part, 1)).toBe(true);
+  expect(await isHeld(list, 2)).toBe(true);
+  // Safari's own event for zooming, in case it zooms anyway.
+  expect(
+    await list.evaluate((node) =>
+      node.dispatchEvent(new Event('gesturestart', { bubbles: true, cancelable: true })),
+    ),
+  ).toBe(false);
+  await expect(page.locator('html')).toHaveCSS('touch-action', 'pan-x pan-y');
+
+  // The same inside a chat and in a dialog on top of the page.
+  await list.getByRole('link').tap();
+  await expect(page.getByRole('article')).toBeVisible();
+  expect(await isHeld(page.getByRole('article'), 1)).toBe(true);
+  expect(await isHeld(page.getByRole('article'), 2)).toBe(true);
+  await real?.(...spread());
+  expect(await pageState()).toEqual(still);
+  // Dragging inside the text being written moves the cursor, so that is left alone.
+  await composer(page).tap();
+  expect(await isHeld(composer(page), 1)).toBe(false);
+  expect(await isHeld(composer(page), 2)).toBe(true);
+  await page.getByRole('link', { name: 'Back to chats' }).tap();
+  await page.getByRole('button', { name: 'New chat' }).tap();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  expect(await isHeld(page.getByRole('dialog').getByRole('heading').first(), 1)).toBe(true);
+  await real?.(...spread());
+  expect(await pageState()).toEqual(still);
+  await page.getByRole('button', { name: 'Close' }).tap();
+
+  // More chats than fit: the list scrolls, and the rest of the page stays where it is.
+  for (let i = 0; i < 18; i++)
+    await me.client.post('/groups', { title: `Group ${i}`, immichUserIds: [other.immichId] });
+  await expect(list.getByRole('link')).toHaveCount(19);
+  const scrolled = () => list.evaluate((node) => node.scrollTop);
+  expect(await isHeld(list.getByRole('link').first(), 1)).toBe(false);
+  expect(await isHeld(list, 2)).toBe(true);
+  expect(await isHeld(title, 1)).toBe(true);
+  if (real) {
+    await real(...line([width / 2, 550], [width / 2, 250]).map((point) => [point]));
+    await expect.poll(scrolled).toBeGreaterThan(150);
+  } else await list.evaluate((node) => (node.scrollTop = node.scrollHeight));
+  await expect(title).toBeInViewport({ ratio: 1 });
+  await expect(bottom).toBeInViewport({ ratio: 1 });
+  expect(await pageState()).toEqual(still);
+  expect(problems).toEqual([]);
+  await Promise.all([me.remove(), other.remove()]);
+});
+
+test('real fingers zoom, swipe and answer too', async ({ browser, browserName }) => {
+  test.skip(browserName !== 'chromium', 'only Chromium can imitate real touches');
+  const { page, problems } = await signIn(browser, ben.email, 'password');
+  await page.getByRole('link', { name: new RegExp(ann.name) }).click();
+  await expect(newest(page)).toBeInViewport();
+  const fingers = await realFingers(page);
 
   const box = (await newest(page).boundingBox())!;
   const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];

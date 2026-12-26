@@ -16,7 +16,7 @@ The frame of all signed-in pages: the chat list and the live connection.
   import type { Conversation } from '#lib/contracts.ts';
   import { dayLabel, noticeText, timeOfDay } from '#lib/format.ts';
   import { notifications } from '#lib/notifications.svelte.ts';
-  import { followKeyboard } from '#lib/viewport.ts';
+  import { followKeyboard, holdPageStill } from '#lib/viewport.ts';
 
   let { data, children } = $props();
   const chat = new Chat(untrack(() => data.me));
@@ -26,6 +26,7 @@ The frame of all signed-in pages: the chat list and the live connection.
 
   $effect(() => chat.connect());
   $effect(() => followKeyboard());
+  $effect(() => holdPageStill());
 
   let notificationError = $state('');
   /** Runs a change to the notifications and shows what went wrong. */
@@ -180,6 +181,10 @@ The frame of all signed-in pages: the chat list and the live connection.
 {#if picking}<PeoplePicker onclose={() => (picking = false)} />{/if}
 
 <style>
+  /* Only the lists inside scroll, never the page. */
+  :global(html:has(.app)) {
+    overflow: hidden;
+  }
   .app {
     height: var(--app-height);
     display: grid;

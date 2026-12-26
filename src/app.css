@@ -36,6 +36,12 @@ html {
   overscroll-behavior: none;
   -webkit-text-size-adjust: 100%;
 }
+@media (hover: none) and (pointer: coarse) {
+  html {
+    /* Scrolling, but no zooming: the photo viewer does that by itself. */
+    touch-action: pan-x pan-y;
+  }
+}
 body {
   /* Keeps clear of the camera and the clock. */
   padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);

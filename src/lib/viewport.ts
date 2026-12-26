@@ -31,3 +31,43 @@ export function followKeyboard(): () => void {
 
 /** Whether this device is used by touch, so that typing brings up an on-screen keyboard. */
 export const isTouch = () => matchMedia('(hover: none) and (pointer: coarse)').matches;
+
+/** Whether a finger here can scroll something smaller than the page, such as the list of chats. */
+function canScroll(target: Element): boolean {
+  for (
+    let node: Element | null = target;
+    node && node !== document.body;
+    node = node.parentElement
+  ) {
+    const { overflowX, overflowY } = getComputedStyle(node);
+    if (/auto|scroll/.test(overflowY) && node.scrollHeight > node.clientHeight) return true;
+    if (/auto|scroll/.test(overflowX) && node.scrollWidth > node.clientWidth) return true;
+  }
+  return false;
+}
+
+/**
+ * Keeps the page itself still under fingers, as in an installed app: no zooming, and only lists
+ * that are longer than their space scroll. `touch-action` in app.css asks for most of this, but
+ * iOS still lets the whole page be dragged around, and may zoom it. Returns a function that stops
+ * this.
+ */
+export function holdPageStill(): () => void {
+  if (!isTouch()) return () => {};
+  const stop = (event: Event) => event.preventDefault();
+  const move = (event: TouchEvent) => {
+    const { target } = event;
+    if (!event.cancelable || !(target instanceof Element)) return;
+    // Moving the cursor in a text, or the position in a video, is not scrolling.
+    const inUse = target === document.activeElement && target.matches('input, textarea');
+    if (event.touches.length === 1 && (inUse || target.matches('video') || canScroll(target)))
+      return;
+    event.preventDefault();
+  };
+  document.addEventListener('touchmove', move, { passive: false });
+  document.addEventListener('gesturestart', stop);
+  return () => {
+    document.removeEventListener('touchmove', move);
+    document.removeEventListener('gesturestart', stop);
+  };
+}
