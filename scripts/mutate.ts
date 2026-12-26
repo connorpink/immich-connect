@@ -226,6 +226,37 @@ const mutations: Mutation[] = [
     tests: 'revocation',
   },
   {
+    name: 'videos are played as originals without permission',
+    file: `${S}/media.ts`,
+    find: `if (variant === 'video' && !mayHaveOriginal) {`,
+    replace: 'if (false) {',
+    tests: 'videos',
+  },
+  {
+    name: 'videos count as converted when their owner is away',
+    file: `${S}/media.ts`,
+    find: `if (converted === null)
+    throw`,
+    replace: `if (converted === null) return;
+  if (false)
+    throw`,
+    tests: 'videos',
+  },
+  {
+    name: 'only the latest login of an owner is asked about locked photos',
+    file: `${S}/identity.ts`,
+    find: `if (!(error instanceof ImmichError) || error.reason !== 'unauthorized') throw error;`,
+    replace: 'return null;',
+    tests: 'sessions',
+  },
+  {
+    name: 'logins that ran out stay open in Immich',
+    file: `${S}/login.ts`,
+    find: `await endExpiredSessions(db);`,
+    replace: '',
+    tests: 'sessions',
+  },
+  {
     name: 'notifications go to any address a browser names',
     file: `${S}/push.ts`,
     find: `if (!isPushService(endpoint)) {`,

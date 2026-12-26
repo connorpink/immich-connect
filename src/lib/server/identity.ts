@@ -70,7 +70,6 @@ export async function createSession(db: Db, immich: ImmichSession, device: strin
   const id = randomUUID();
   const cookie = randomToken();
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 86_400_000);
-  await db.deleteFrom('sessions').where('expires_at', '<', new Date()).execute();
   await db
     .insertInto('sessions')
     .values({
@@ -86,7 +85,30 @@ export async function createSession(db: Db, immich: ImmichSession, device: strin
   return { cookie, expiresAt, userId };
 }
 
-/** Finds the viewer behind a cookie. Null when it is unknown, expired or ended in Immich. */
+/**
+ * Removes logins that ran out, and ends their Immich sessions. Those never expire by themselves and
+ * give full access, so none should outlive its login here.
+ */
+export async function endExpiredSessions(db: Db) {
+  const expired = await db
+    .deleteFrom('sessions')
+    .where('expires_at', '<', new Date())
+    .returning(['id', 'immich_token'])
+    .execute();
+  for (const session of expired) await logoutOfImmich(openToken(session));
+}
+
+/** Null when the encryption key was changed since: such a login is over. */
+function openToken(session: { id: string; immich_token: Buffer }): string | null {
+  try {
+    const key = getConfig().CONNECT_ENCRYPTION_KEY;
+    return open(key, 'immich-session', session.id, session.immich_token);
+  } catch {
+    return null;
+  }
+}
+
+/** Finds the viewer behind a cookie. Null when it is unknown, expired, unreadable or ended in Immich. */
 export const authenticate = (db: Db, cookie: string, device: string) =>
   findViewer(db, 'token_hash', sha256(cookie), device);
 
@@ -115,7 +137,8 @@ async function findViewer(
     .where('sessions.expires_at', '>', new Date())
     .where('identities.provider', '=', 'immich')
     .executeTakeFirst();
-  if (!row) return null;
+  const immichToken = row && openToken(row);
+  if (!row || !immichToken) return null;
   // A login from before devices were stored.
   if (row.device === null && device)
     await db.updateTable('sessions').set({ device }).where('id', '=', row.id).execute();
@@ -125,12 +148,7 @@ async function findViewer(
     userId: row.user_id,
     immichUserId: row.external_id,
     name: row.display_name,
-    immichToken: open(
-      getConfig().CONNECT_ENCRYPTION_KEY,
-      'immich-session',
-      row.id,
-      row.immich_token,
-    ),
+    immichToken,
   };
   return (await revalidate(db, viewer)) ? viewer : null;
 }
@@ -171,10 +189,19 @@ async function deleteSession(db: Db, sessionId: string) {
 }
 
 /** Logs out here and in Immich. Works even when Immich cannot be reached. */
-export async function endSession(db: Db, viewer: Pick<Viewer, 'sessionId' | 'immichToken'>) {
-  await deleteSession(db, viewer.sessionId);
+export async function endSession(
+  db: Db,
+  session: { sessionId: string; immichToken: string | null },
+) {
+  await deleteSession(db, session.sessionId);
+  await logoutOfImmich(session.immichToken);
+}
+
+/** Does nothing without a token. Never throws. */
+async function logoutOfImmich(token: string | null) {
+  if (token === null) return;
   try {
-    await (await getImmich()).logout(viewer.immichToken);
+    await (await getImmich()).logout(token);
   } catch (error) {
     log.warn('could not end the Immich session', { reason: describeError(error) });
   }
@@ -217,23 +244,35 @@ export async function signOutDevice(db: Db, viewer: Viewer, sessionId: string) {
     .where('user_id', '=', viewer.userId)
     .executeTakeFirst();
   if (!session) throw notFound('Device');
-  const key = getConfig().CONNECT_ENCRYPTION_KEY;
-  await endSession(db, {
-    sessionId,
-    immichToken: open(key, 'immich-session', sessionId, session.immich_token),
-  });
+  await endSession(db, { sessionId, immichToken: openToken(session) });
   log.info('signed out from another device', { userId: viewer.userId });
 }
 
-/** Any live Immich session of this user, for checks that only the photo's owner can make. */
-export async function findImmichToken(db: Db, userId: string): Promise<string | null> {
-  const row = await db
+/**
+ * Does something in Immich for a user who may be away, such as a check only the owner of a photo can
+ * make. A login can have ended in Immich without Connect knowing, so the next one is tried when
+ * Immich refuses it. Null when no login works. `use` can run more than once.
+ */
+export async function asUser<T>(
+  db: Db,
+  userId: string,
+  use: (immichToken: string) => Promise<T>,
+): Promise<T | null> {
+  const sessions = await db
     .selectFrom('sessions')
     .select(['id', 'immich_token'])
     .where('user_id', '=', userId)
     .where('expires_at', '>', new Date())
     .orderBy('last_seen_at', 'desc')
-    .executeTakeFirst();
-  if (!row) return null;
-  return open(getConfig().CONNECT_ENCRYPTION_KEY, 'immich-session', row.id, row.immich_token);
+    .execute();
+  for (const session of sessions) {
+    const token = openToken(session);
+    if (token === null) continue;
+    try {
+      return await use(token);
+    } catch (error) {
+      if (!(error instanceof ImmichError) || error.reason !== 'unauthorized') throw error;
+    }
+  }
+  return null;
 }

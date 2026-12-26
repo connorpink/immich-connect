@@ -1,3 +1,5 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import * as sdk from '@immich/sdk';
 import { selectAdapter, type ImmichSession } from '../../src/lib/server/immich/index.ts';
 
@@ -57,6 +59,39 @@ export async function uploadCopy(
       .openMedia({ type: 'session', token: uploader.token }, id, 'preview')
       .then(async (response) => (await response.body?.cancel(), true))
       .catch(() => false);
+    if (ready) return id;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error('Thumbnail was not generated in time');
+}
+
+/**
+ * Uploads a short video made with FFmpeg inside the development Immich. `comment` ends up in its
+ * metadata, where phones store the location.
+ */
+export async function uploadVideo(session: ImmichSession, codec: string, comment: string) {
+  // Through a file: Immich also converts the kind of MP4 that can be written to a pipe.
+  const script = `f=$(mktemp) && trap 'rm -f "$f"' EXIT && ffmpeg -v error -y \
+    -f lavfi -i testsrc2=s=320x240:r=24:d=1 -c:v "$1" -pix_fmt yuv420p \
+    -metadata "comment=$2" -f mp4 "$f" && cat "$f"`;
+  const { stdout } = await promisify(execFile)(
+    'docker',
+    [
+      ...['exec', 'immich-connect-dev-immich-1', 'sh', '-c', script, 'sh'],
+      ...[codec, `${comment} ${crypto.randomUUID()}`],
+    ],
+    { maxBuffer: 1 << 26, encoding: 'buffer' },
+  );
+  const now = new Date().toISOString();
+  const file = new File([new Uint8Array(stdout)], 'throwaway.mp4');
+  const { id } = await sdk.uploadAsset(
+    { assetMediaCreateDto: { assetData: file, fileCreatedAt: now, fileModifiedAt: now } },
+    raw(session.token),
+  );
+  const credential = { type: 'session', token: session.token } as const;
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const ready = await gateway.openMedia(credential, id, 'preview').catch(() => null);
+    await ready?.body?.cancel();
     if (ready) return id;
     await new Promise((resolve) => setTimeout(resolve, 250));
   }

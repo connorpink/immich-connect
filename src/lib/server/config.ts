@@ -4,8 +4,21 @@ import { z } from 'zod';
 
 const httpUrl = z.url({ protocol: /^https?$/ }).transform((value) => value.replace(/\/+$/, ''));
 
+/**
+ * Browsers send their Origin header in one fixed form: lower case, without the usual port. Every
+ * write is compared with it, so the setting is brought into the same form. A path could never match.
+ */
+const origin = z
+  .url({ protocol: /^https?$/ })
+  .refine((value) => {
+    if (!URL.canParse(value)) return false;
+    const { pathname, search, hash, username, password } = new URL(value);
+    return pathname === '/' && !(search || hash || username || password);
+  }, 'must be an address without a path, such as https://connect.example.com')
+  .transform((value) => new URL(value).origin);
+
 const schema = z.object({
-  ORIGIN: httpUrl.describe('Public address of Connect, exactly as typed in the browser'),
+  ORIGIN: origin.describe('Public address of Connect, as typed in the browser'),
   IMMICH_URL: httpUrl.describe(
     'Address of Immich as reached from the Connect server, without /api',
   ),
@@ -29,15 +42,21 @@ export type Config = z.infer<typeof schema>;
 
 let cached: Config | undefined;
 
-/** Read lazily so building the app needs no secrets. Never prints the values themselves. */
-export function getConfig(): Config {
-  if (!cached) {
-    const result = schema.safeParse(process.env);
-    if (!result.success) {
-      const problems = result.error.issues.map((i) => `  ${i.path.join('.')}: ${i.message}`);
-      throw new Error(`Invalid configuration:\n${problems.join('\n')}`);
-    }
-    cached = result.data;
+/**
+ * Checks settings and fills in defaults. An empty value counts as not set, because that is what
+ * Compose passes on for a line left empty in `.env`. Never prints the values themselves.
+ */
+export function readConfig(env: Record<string, string | undefined>): Config {
+  const given = Object.fromEntries(Object.entries(env).filter(([, value]) => value !== ''));
+  const result = schema.safeParse(given);
+  if (!result.success) {
+    const problems = result.error.issues.map((i) => `  ${i.path.join('.')}: ${i.message}`);
+    throw new Error(`Invalid configuration:\n${problems.join('\n')}`);
   }
-  return cached;
+  return result.data;
+}
+
+/** The settings of this process. Read lazily, so building the app needs no secrets. */
+export function getConfig(): Config {
+  return (cached ??= readConfig(process.env));
 }

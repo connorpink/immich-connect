@@ -4,7 +4,7 @@ import { open, seal } from './crypto.ts';
 import type { Db } from './db/index.ts';
 import { AppError, notFound } from './errors.ts';
 import { ExpiringMap } from './expiring-map.ts';
-import { findImmichToken, type Viewer } from './identity.ts';
+import { asUser, type Viewer } from './identity.ts';
 import {
   getImmich,
   ImmichError,
@@ -51,6 +51,15 @@ const strategies = { 'shared-link': sharedLinks };
 /** Encrypts a link key so that it opens only for this message. */
 export const sealSecret = (messageId: string, secret: string) =>
   seal(getConfig().CONNECT_ENCRYPTION_KEY, 'share-key', messageId, secret);
+
+/** Reverses `sealSecret`. After the encryption key was changed, old photos are gone for good. */
+function openSecret(messageId: string, sealed: Buffer): string {
+  try {
+    return open(getConfig().CONNECT_ENCRYPTION_KEY, 'share-key', messageId, sealed);
+  } catch {
+    throw unavailable();
+  }
+}
 
 const CHECKS_AT_ONCE = 10;
 
@@ -141,12 +150,7 @@ async function requirePhoto(db: Db, viewer: Viewer, photoId: string) {
   const locked = await removeLockedPhotos(db, photo.owner_id, photo.message_id, photo.external_id);
   if (locked.includes(photo.immich_asset_id)) throw unavailable();
 
-  const secret = open(
-    getConfig().CONNECT_ENCRYPTION_KEY,
-    'share-key',
-    photo.message_id,
-    photo.secret,
-  );
+  const secret = openSecret(photo.message_id, photo.secret);
   return { ...photo, credential: strategies[photo.strategy].credential(secret) };
 }
 
@@ -161,7 +165,73 @@ export async function openMessagePhoto(
   const photo = await requirePhoto(db, viewer, photoId);
   if (variant === 'video' && photo.kind !== 'video') throw notFound('Video');
   const immich = await getImmich();
-  return goneIfRefused(immich.openMedia(photo.credential, photo.immich_asset_id, variant, range));
+  const file = await goneIfRefused(
+    immich.openMedia(photo.credential, photo.immich_asset_id, variant, range),
+  );
+  const mayHaveOriginal =
+    photo.owner_id === viewer.userId || photo.allow_save || photo.credential.type === 'session';
+  if (variant === 'video' && !mayHaveOriginal) {
+    try {
+      await requireConvertedFile(db, photo, file);
+    } catch (error) {
+      await file.body?.cancel();
+      throw error;
+    }
+  }
+  return file;
+}
+
+const convertedFiles = new ExpiringMap<true>(CHECK_MS);
+
+/**
+ * Immich plays the original of a video it did not convert, with the location in it, and does not say
+ * so. Only the owner can find out. The size is compared too, so this is about the file that is
+ * really being sent. Refuses when in doubt.
+ */
+async function requireConvertedFile(
+  db: Db,
+  photo: { owner_id: string; immich_asset_id: string },
+  file: Response,
+) {
+  // Of a part, "bytes 0-99/1234" tells the whole size.
+  const size = Number(
+    file.headers.get('content-range')?.split('/')[1] ?? file.headers.get('content-length') ?? NaN,
+  );
+  const known = `${photo.immich_asset_id} ${size}`;
+  if (convertedFiles.get(known)) return;
+  const immich = await getImmich();
+  const converted =
+    Number.isSafeInteger(size) &&
+    (await asUser(db, photo.owner_id, (token) =>
+      immich.isConverted(token, photo.immich_asset_id, size),
+    ));
+  if (converted === null)
+    throw new AppError('forbidden', 'This video can be played once its sender opens Connect again');
+  if (!converted)
+    throw new AppError(
+      'forbidden',
+      'This video cannot be played, because only the original exists and the sender did not allow saving',
+    );
+  convertedFiles.set(known, true);
+}
+
+/**
+ * For sending without permission to save: refuses videos that recipients could not play, see
+ * `requireConvertedFile`. Tells the sender now instead of the recipients later.
+ */
+export async function requireConverted(sender: Viewer, videoIds: string[]) {
+  const immich = await getImmich();
+  for (let start = 0; start < videoIds.length; start += CHECKS_AT_ONCE) {
+    const batch = videoIds.slice(start, start + CHECKS_AT_ONCE);
+    const converted = await Promise.all(
+      batch.map((id) => immich.isConverted(sender.immichToken, id)),
+    );
+    if (converted.includes(false))
+      throw new AppError(
+        'invalid_request',
+        'Immich has only the original of a video, which can contain its location. Allow saving to send it anyway.',
+      );
+  }
 }
 
 /**
@@ -255,8 +325,8 @@ async function isOwnerActive(viewer: Viewer, ownerImmichId: string): Promise<boo
  * Stops sharing photos of this message that their owner has moved to the locked folder. Returns the
  * ones found. One request covers the whole message, however many photos are being viewed.
  *
- * If the owner has no live Connect session this cannot be checked, and the photos stay available
- * until they log in again (documented in docs/security.md).
+ * If none of the owner's Connect logins works in Immich, this cannot be checked, and the photos stay
+ * available until they log in again (documented in docs/security.md).
  */
 async function removeLockedPhotos(
   db: Db,
@@ -267,16 +337,13 @@ async function removeLockedPhotos(
   const recent = checkedShares.get(messageId);
   if (recent) return recent;
   const check = (async () => {
-    const token = await findImmichToken(db, ownerId);
-    if (!token) return [];
     const immich = await getImmich();
-    let locked: string[];
-    try {
-      locked = await immich.listLockedInShare(token, shareId);
-    } catch (error) {
-      if (error instanceof ImmichError && error.reason === 'unauthorized') return [];
-      throw error;
-    }
+    const found = await asUser(db, ownerId, async (token) => ({
+      token,
+      locked: await immich.listLockedInShare(token, shareId),
+    }));
+    if (!found) return [];
+    const { token, locked } = found;
     if (locked.length === 0) return [];
     await db
       .updateTable('message_assets')
@@ -309,13 +376,12 @@ export async function revokeMessageMedia(db: Db, messageId: string) {
     .returning('owner_id')
     .executeTakeFirst();
   if (!grant) return;
-  const token = await findImmichToken(db, grant.owner_id);
-  if (token) await finishRevocations(db, grant.owner_id, token);
+  await asUser(db, grant.owner_id, (token) => finishRevocations(db, grant.owner_id, token));
 }
 
 /**
  * Deletes the links of unsent messages that are still in Immich. Stops at the first failure and
- * tries again at the next login.
+ * tries again at the next login. Throws only when Immich no longer accepts the token.
  */
 export async function finishRevocations(db: Db, ownerId: string, ownerToken: string) {
   const pending = await db
@@ -333,6 +399,7 @@ export async function finishRevocations(db: Db, ownerId: string, ownerToken: str
         .where('message_id', '=', grant.message_id)
         .execute();
     } catch (error) {
+      if (error instanceof ImmichError && error.reason === 'unauthorized') throw error;
       log.warn('share link not deleted yet', { reason: describeError(error) });
       return;
     }

@@ -22,6 +22,8 @@ Based on the source of Immich 4.0.1, compared with 3.4.3. "Tested" means a test 
 - Access comes from ownership, a shared album or partner sharing. A photo cannot be shared directly with one user.
 - `POST /search/metadata` returns a `nextCursor` only when the request uses the newer `filter`/`orderBy`/`cursor` fields. The older flat fields get the deprecated page numbers. _Tested._
 - Timeline buckets are marked internal, so Connect does not use them.
+- `GET /assets/{id}/video/playback` gives the converted copy, or else the original with all its metadata, also through a link with metadata and downloads off. Nothing in the answer tells which. _Tested._
+- `filter.isEncoded` in `POST /search/metadata` tells whether there is a converted copy, and `filter.fileSizeInBytes` compares the size of the original. Converted copies contain no metadata. _Tested._
 
 ## Albums and people
 

@@ -184,6 +184,29 @@ describe('with other settings', () => {
     await instance.stop();
   });
 
+  it('still logs people in, with one shared limit, when the proxy sends no address', async () => {
+    const instance = await start({
+      ADDRESS_HEADER: 'X-Real-IP',
+      LOGIN_ATTEMPTS_PER_MINUTE: '2',
+    });
+    const attempt = () =>
+      instance.client().code('POST', '/auth/login', { email: ann.email, password });
+    expect([await attempt(), await attempt(), await attempt()]).toEqual([200, 200, 429]);
+    expect(instance.logs()).toContain('check that the proxy sends ADDRESS_HEADER');
+    await instance.stop();
+  });
+
+  it('accepts its address in other spellings', async () => {
+    const instance = await start({ ORIGIN: 'https://Connect.example.test:443' });
+    const response = await fetch(`${instance.url}/api/v1/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'https://connect.example.test' },
+      body: JSON.stringify({ email: ann.email, password }),
+    });
+    expect(response.status).toBe(200);
+    await instance.stop();
+  });
+
   it('can turn password login off', async () => {
     const instance = await start({ PASSWORD_LOGIN: 'false' });
     const login = { email: ann.email, password };

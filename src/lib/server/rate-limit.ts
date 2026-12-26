@@ -35,5 +35,9 @@ export const sendLimiter = new RateLimiter(60, 60_000);
 export const reactionLimiter = new RateLimiter(120, 60_000);
 /** Searches per user and minute. The app searches while someone types. */
 export const searchLimiter = new RateLimiter(120, 60_000);
+/** Chats started and groups changed, per user and minute. Every change is a line in the chat. */
+export const changeLimiter = new RateLimiter(60, 60_000);
+/** Chats marked as read per user and minute. High, because the app does this for every message. */
+export const readLimiter = new RateLimiter(600, 60_000);
 /** Saved photos per user and minute. High, because a whole album is saved one by one. */
 export const saveLimiter = new RateLimiter(600, 60_000);

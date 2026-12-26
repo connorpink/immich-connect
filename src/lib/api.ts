@@ -94,6 +94,12 @@ export const api = {
     (await read(c.Created, '/library/albums', post({ name }))).id,
   savePhoto: async (id: string, albumId?: string) =>
     (await read(c.SavePhotoResult, `/media/${id}/save`, post({ albumId }))).result,
+  /** Why a video does not play. Players do not tell. Undefined when the server is not the reason. */
+  videoProblem: (id: string) =>
+    request(`/media/${id}/video`, { headers: { range: 'bytes=0-0' } }).then(
+      async (response) => void (await response.body?.cancel()),
+      errorText,
+    ),
   outbox: () => read(c.Outbox, '/outbox'),
   setUpOutbox: () => read(c.Outbox, '/outbox', { method: 'POST' }),
   clearOutbox: (assetIds: string[]) => request('/outbox/clear', post({ assetIds })),

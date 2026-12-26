@@ -3,7 +3,7 @@
 | Command                     | What it covers                                                                                     | Needs                                                                       |
 | --------------------------- | -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
 | `pnpm check && pnpm lint`   | Types, style, and that only the adapter uses the Immich SDK                                        | Nothing                                                                     |
-| `pnpm test:unit`            | Encryption, log redaction, limits, version choice, sorting, uploads, API documentation             | Nothing                                                                     |
+| `pnpm test:unit`            | Encryption, log redaction, limits, settings, version choice, sorting, uploads, API documentation   | Nothing                                                                     |
 | `./scripts/stack.sh test`   | Connect and its Immich adapter against real servers                                                | `up` and `seed`                                                             |
 | `./scripts/stack.sh e2e`    | Several people using the app in a browser, including OIDC login and automated accessibility checks | `up`, `seed` and `pnpm exec playwright install --with-deps chromium webkit` |
 | `./scripts/stack.sh mutate` | Whether the tests notice missing protections. Takes over a minute                                  | `up` and `seed`                                                             |
@@ -24,6 +24,8 @@
 - `search.test.ts` covers finding messages and the photos of a chat, and what stays hidden there.
 - `devices.test.ts` covers the list of logins and ending one from another.
 - `migrations.test.ts` upgrades a database that holds data from the first version.
+- `videos.test.ts` covers who gets the original of a video and who only a converted copy.
+- `sessions.test.ts` covers logins that ran out, ended in Immich, or were made with another encryption key.
 - `library.test.ts` covers finding photos by album, person and date, and the "Send with Connect" album.
 - `photos.test.ts` covers sharing, unsending, locked photos, and that no key reaches a browser.
 - `revocation.test.ts` covers ended sessions and deleted users. It takes about 35 seconds because it waits for the real recheck interval.
