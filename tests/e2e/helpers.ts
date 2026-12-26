@@ -1,9 +1,20 @@
-import { expect, type Browser, type Locator, type Page } from '@playwright/test';
+import {
+  expect,
+  type Browser,
+  type BrowserContextOptions,
+  type Locator,
+  type Page,
+} from '@playwright/test';
 
 const password = process.env.TEST_PASSWORD!;
 
-export async function signIn(browser: Browser, name: string, how: 'sso' | 'password') {
-  const page = await (await browser.newContext()).newPage();
+export async function signIn(
+  browser: Browser,
+  name: string,
+  how: 'sso' | 'password',
+  options: BrowserContextOptions = {},
+) {
+  const page = await (await browser.newContext(options)).newPage();
   const problems: string[] = [];
   page.on('pageerror', (error) => problems.push(error.message));
   page.on('console', (message) => {

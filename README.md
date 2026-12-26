@@ -34,12 +34,12 @@ Connect checks the version while running. With an unsupported one, login and pho
 - Find your photos by date, person or album, or choose them in the Immich app
 - Talk about photos a partner shares with you, or from a shared album, by sending them back to their owner without making a copy
 - Share up to 500 of your own photos or videos per message, and unsend them
-- Reply to a message, and react to it
+- Reply to a message or to one photo in it, react, and edit what you sent
 - Search your chats, and see everything shared in one of them in a single grid
 - See where you are signed in, and sign out a device you lost
 - View photos full screen: swipe, pinch to zoom, and see full resolution if the sender allows saving
 - Install it on a phone like an app, with notifications and an unread count on its icon
-- Save photos others shared to your own Immich library or album, if the sender allows it, and add photos you sent to an album
+- Save one, several or all photos others shared to your own Immich library or album, if the sender allows it, and add photos you sent to an album
 
 Not there yet: friend requests.
 
@@ -156,9 +156,9 @@ This needs HTTPS. Without a connection, the app opens but shows no chats: messag
 
 ### Messages and photos
 
-Hold a message to react, reply, save its photos or unsend it. Pull it to the right to reply at once. On a computer, use the three dots next to it. In an open photo, pinch or double tap to zoom, tap to hide the buttons, and pull down to close.
+Hold a message to react, reply, save its photos, edit or unsend it. Pull it to the right to reply at once. On a computer, use the three dots next to it. In an open photo, pinch or double tap to zoom, tap to hide the buttons, and pull down to close. The arrow there replies to just that photo.
 
-The magnifying glass above the chat list searches all chats. The three dots at the top of a chat search only that one, and show all its photos and videos.
+The magnifying glass above the chat list searches all chats. The three dots at the top of a chat search only that one, and show all its photos and videos. Tap Select there to save several at once.
 
 The button next to your name lists the devices you are signed in on. Signing one out there also ends its notifications.
 

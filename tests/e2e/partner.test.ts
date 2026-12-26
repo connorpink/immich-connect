@@ -44,6 +44,8 @@ test("comments on a partner's photo", async ({ browser }) => {
   ] as const) {
     const message = person.page.getByRole('article').filter({ hasText: text });
     await expect(message.getByText(note, { exact: true })).toBeVisible();
+    // With many unread messages the chat opens further up, and photos load only when near.
+    await message.scrollIntoViewIfNeeded();
     await expect
       .poll(() => message.locator('img').evaluate((node: HTMLImageElement) => node.naturalWidth))
       .toBeGreaterThan(0);

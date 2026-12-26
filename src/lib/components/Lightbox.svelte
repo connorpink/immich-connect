@@ -20,6 +20,7 @@ not by the browser, which would enlarge the buttons too and stay zoomed afterwar
     counted = true,
     keep = () => null,
     onshow,
+    onreply,
     onnearend,
     onclose,
   }: {
@@ -32,6 +33,8 @@ not by the browser, which would enlarge the buttons too and stay zoomed afterwar
     keep?: (photo: MessagePhoto) => Keep;
     /** Offers to show the message with this photo. */
     onshow?: (photo: MessagePhoto) => void;
+    /** Offers to answer this one photo. */
+    onreply?: (photo: MessagePhoto) => void;
     onnearend?: () => void;
     onclose: () => void;
   } = $props();
@@ -343,23 +346,30 @@ not by the browser, which would enlarge the buttons too and stay zoomed afterwar
 
   <div class={['controls', { hidden: !controls }]}>
     {#if total > 1}<p class="count">{index + 1}{counted ? ` / ${total}` : ''}</p>{/if}
-    <button class="icon-button close" aria-label="Close" onclick={() => dialog.close()}>
-      <Icon name="close" />
-    </button>
-    {#if offered}
-      <button
-        class="icon-button save"
-        aria-label={offered === 'own' ? 'Add to album' : 'Save'}
-        onclick={() => (saving = { id: photo.id, keep: offered })}
-      >
-        <Icon name={offered === 'own' ? 'album' : 'save'} />
+    <div class="tools">
+      <button class="icon-button" aria-label="Close" onclick={() => dialog.close()}>
+        <Icon name="close" />
       </button>
-    {/if}
-    {#if onshow}
-      <button class="icon-button show" aria-label="Show in chat" onclick={() => onshow(photo)}>
-        <Icon name="chat" />
-      </button>
-    {/if}
+      {#if offered}
+        <button
+          class="icon-button"
+          aria-label={offered === 'own' ? 'Add to album' : 'Save'}
+          onclick={() => (saving = { id: photo.id, keep: offered })}
+        >
+          <Icon name={offered === 'own' ? 'album' : 'save'} />
+        </button>
+      {/if}
+      {#if onshow}
+        <button class="icon-button" aria-label="Show in chat" onclick={() => onshow(photo)}>
+          <Icon name="chat" />
+        </button>
+      {/if}
+      {#if onreply}
+        <button class="icon-button" aria-label="Reply" onclick={() => onreply(photo)}>
+          <Icon name="reply" />
+        </button>
+      {/if}
+    </div>
     {#if photos[index - 1]}
       <button class="icon-button previous" aria-label="Previous" onclick={() => move(-1)}>
         <Icon name="back" />
@@ -451,20 +461,17 @@ not by the browser, which would enlarge the buttons too and stay zoomed afterwar
     font-size: 0.9rem;
     font-variant-numeric: tabular-nums;
   }
-  .close {
+  /* Close comes first for the keyboard, and sits in the corner. */
+  .tools {
+    position: absolute;
     top: calc(12px + env(safe-area-inset-top, 0px));
     right: 12px;
+    display: flex;
+    flex-direction: row-reverse;
+    gap: 12px;
   }
-  .save {
-    top: calc(12px + env(safe-area-inset-top, 0px));
-    right: 68px;
-  }
-  .show {
-    top: calc(12px + env(safe-area-inset-top, 0px));
-    right: 68px;
-  }
-  .save ~ .show {
-    right: 124px;
+  .tools button {
+    position: static;
   }
   .previous,
   .next {

@@ -17,6 +17,7 @@
 | 11  | Notifications                     | They reach only members who have not read the message, reveal no text, and end with the login                           | Done  |
 | 13  | Replies, reactions and the viewer | Unsent and older messages stay hidden inside replies; zooming enlarges only the photo, in both engines                  | Done  |
 | 12  | Finding things again              | Search and the photos of a chat show only what someone may read there; a device can be signed out from another          | Done  |
+| 14  | Everyday chatting                 | Only the sender can edit; a reply opens the photo it is about; a chat opens where the new messages start                | Done  |
 
 ## Before the first deployment
 

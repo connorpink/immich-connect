@@ -1,12 +1,12 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const phone = /(phone|finding)\.test\.ts/;
+const phone = /(phone|finding|talking)\.test\.ts/;
 
 export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 40_000,
   retries: 0,
-  use: { baseURL: 'http://localhost:13100', trace: 'retain-on-failure' },
+  use: { baseURL: process.env.ORIGIN ?? 'http://localhost:13100', trace: 'retain-on-failure' },
   projects: [
     { name: 'desktop', testIgnore: /phone\.test\.ts/ },
     // The full browser: the headless one refuses all notifications.

@@ -86,7 +86,42 @@ test('every screen fits', async ({ browser }) => {
   await page.getByRole('button', { name: 'Open photo' }).first().click();
   await expect(page.getByRole('dialog').locator('.current img')).toBeVisible();
   await expectFits(page, 'photo');
+  expect((await new AxeBuilder({ page }).analyze()).violations, 'photo').toEqual([]);
+  await page.getByRole('dialog').getByRole('button', { name: 'Reply' }).click();
+  await expect(page.getByRole('group', { name: 'Replying to' })).toBeVisible();
+  await expectFits(page, 'answering a photo');
+  expect((await new AxeBuilder({ page }).analyze()).violations, 'answering').toEqual([]);
+  await choose(page.getByRole('article').last(), 'Edit');
+  await expect(page.getByRole('group', { name: 'Editing' })).toBeVisible();
+  await expectFits(page, 'editing');
+  expect((await new AxeBuilder({ page }).analyze()).violations, 'editing').toEqual([]);
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: 'Chat options' }).click();
+  await page.getByRole('button', { name: 'Photos and videos' }).click();
+  await page.getByRole('button', { name: 'Select' }).click();
+  await page.getByRole('button', { name: 'Photo 2' }).click();
+  await expectFits(page, 'selecting');
+  expect((await new AxeBuilder({ page }).analyze()).violations, 'selecting').toEqual([]);
   expect(problems).toEqual([]);
+});
+
+test('new messages are marked, and the button to the latest fits', async ({ browser }) => {
+  const [me, other] = await Promise.all([createPerson('Eve'), createPerson('Finn')]);
+  const id = (await me.client.post('/conversations', { immichUserId: other.immichId })).id;
+  for (let i = 1; i <= 25; i++) await send(other, id, { body: `New ${i}` });
+  const { page, problems } = await signIn(browser, me.email, 'password');
+  await page.goto(`/c/${id}`);
+  await expect(page.getByText('New messages', { exact: true })).toBeInViewport();
+  const latest = page.getByRole('button', { name: 'Go to the latest message, 25 new' });
+  await expect(latest).toBeInViewport({ ratio: 1 });
+  await expectFits(page, 'new messages');
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await latest.tap();
+  await expect(page.getByRole('article').getByText('New 25', { exact: true })).toBeInViewport();
+  await expect(latest).toBeHidden();
+  expect(problems).toEqual([]);
+  await Promise.all([me, other].map((person) => person.remove()));
 });
 
 test('long names and messages do not stretch the page', async ({ browser }) => {
@@ -514,6 +549,7 @@ test('holding a message opens its options, pulling it answers', async ({ browser
     'Reply',
     'Add to album',
     'Copy text',
+    'Edit',
     'Unsend',
   ]);
   await expect(options.getByRole('button', { name: 'Unsend' })).toBeInViewport({ ratio: 1 });
@@ -700,7 +736,10 @@ test('catches up after sleeping and after an outage', async ({ browser }) => {
   // A proxy answers with an error page while Connect restarts. Browsers do not retry after that.
   await page.route(/\/api\/v1\/events$/, (route) => route.fulfill({ status: 502 }));
   await setVisible('hidden', 0);
+  // Coming back fetches what is new. That must be over, or it could already bring the next message.
+  const caughtUp = page.waitForResponse(/\/conversations\/[^/]+\/messages/);
   await setVisible('visible', 1);
+  await (await caughtUp).finished();
   await expect(page.getByText('Reconnecting…').filter({ visible: true })).toBeVisible();
   const missed = `Missed ${Date.now()}`;
   await send(ann, chatId, { body: missed });

@@ -148,4 +148,15 @@ export const migrations: Record<string, Migration> = {
       await sql`alter table sessions add column device text`.execute(db);
     },
   },
+  '0007_edits_and_photo_replies': {
+    async up(db) {
+      const statements = [
+        `alter table messages add column edited_at timestamptz`,
+        `alter table messages add column reply_photo uuid
+          references message_assets on delete set null`,
+        `create index messages_reply_photo on messages (reply_photo) where reply_photo is not null`,
+      ];
+      for (const statement of statements) await sql.raw(statement).execute(db);
+    },
+  },
 };

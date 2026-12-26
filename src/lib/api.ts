@@ -82,6 +82,8 @@ export const api = {
   message: (id: string) => read(c.Message, `/messages/${id}`),
   react: (id: string, emoji: c.ReactionEmoji | null) =>
     read(c.Message, `/messages/${id}/reaction`, { ...post({ emoji }), method: 'PUT' }),
+  edit: (id: string, body: string) =>
+    read(c.Message, `/messages/${id}`, { ...post({ body }), method: 'PATCH' }),
   unsend: (id: string) => request(`/messages/${id}`, { method: 'DELETE' }),
   messagePhotos: (id: string, after?: number) =>
     read(c.MessagePhotoPage, `/messages/${id}/photos${query({ after })}`),

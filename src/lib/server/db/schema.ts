@@ -70,6 +70,9 @@ export interface Database {
     /** The sender lets recipients copy the original files. */
     allow_save: Generated<boolean>;
     reply_to: string | null;
+    /** The photo of that message which this one is about. */
+    reply_photo: string | null;
+    edited_at: Date | null;
     created_at: Timestamp;
     deleted_at: Date | null;
   };

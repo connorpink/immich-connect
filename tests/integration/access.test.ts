@@ -75,6 +75,7 @@ describe('someone who is not in the chat', () => {
     'GET /conversations/{id}/photos': () => [{ id: ids.group! }],
     'DELETE /sessions/{id}': () => [{ id: ids.session! }],
     'DELETE /messages/{id}': () => [{ id: ids.message! }],
+    'PATCH /messages/{id}': () => [{ id: ids.message! }, { body: 'Changed' }],
     'GET /messages/{id}': () => [{ id: ids.message! }],
     'PUT /messages/{id}/reaction': () => [{ id: ids.message! }, { emoji: '👍' }],
     'GET /messages/{id}/photos': () => [{ id: ids.message! }],
@@ -113,7 +114,7 @@ describe('someone who is not in the chat', () => {
     const { conversations } = await ben.client.json('/conversations');
     expect(conversations).toMatchObject([{ id: ids.group, title: 'Private' }]);
     expect(conversations[0].members).toHaveLength(2);
-    expect(conversations[0].lastMessage.reactions).toEqual([]);
+    expect(conversations[0].lastMessage).toMatchObject({ reactions: [], body: '', edited: false });
     expect((await eve.client.json('/conversations')).conversations).toEqual([]);
     expect((await eve.client.json('/library')).photos).toEqual([]);
     expect(await ben.client.code('GET', `/media/${ids.photo}/preview`)).toBe(200);

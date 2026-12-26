@@ -62,6 +62,7 @@ it('shows what a message answers, with its first photo', async () => {
     senderName: 'Ann',
     body: 'x'.repeat(200),
     photo: photo.photos[0],
+    photoIndex: null,
     unsent: false,
   };
   expect(answer.replyTo).toEqual(quote);
