@@ -25,7 +25,7 @@ it('upgrades a database that has data in it', async () => {
     `.execute(db);
     expect((await migrator.migrateToLatest()).error).toBeUndefined();
     const { rows } = await sql`
-      select body, notice, allow_save, reply_to, muted, joined_seq, last_read_seq, kind, title
+      select body, notice, allow_save, reply_to, reply_photo, edited_at, muted, joined_seq, last_read_seq, kind, title
       from messages join conversation_members using (conversation_id)
       join conversations on conversations.id = conversation_id
     `.execute(db);
@@ -36,6 +36,8 @@ it('upgrades a database that has data in it', async () => {
         // Links made before this version do not allow downloads.
         allow_save: false,
         reply_to: null,
+        reply_photo: null,
+        edited_at: null,
         joined_seq: 0,
         muted: false,
         last_read_seq: 1,

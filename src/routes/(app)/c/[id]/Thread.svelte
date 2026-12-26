@@ -16,6 +16,7 @@ chat, so nothing carries over from one to the next.
   import Menu from '#lib/components/Menu.svelte';
   import MessageMenu from '#lib/components/MessageMenu.svelte';
   import MessagePhotos from '#lib/components/MessagePhotos.svelte';
+  import MessageText from '#lib/components/MessageText.svelte';
   import PhotoPicker from '#lib/components/PhotoPicker.svelte';
   import QuoteText from '#lib/components/QuoteText.svelte';
   import SaveDialog from '#lib/components/SaveDialog.svelte';
@@ -24,8 +25,11 @@ chat, so nothing carries over from one to the next.
     MAX_MESSAGE_LENGTH,
     MAX_MESSAGE_PAGE,
     MAX_PHOTOS_PER_MESSAGE,
+    MAX_QUOTE_LENGTH,
     type LibraryPhoto,
     type Message,
+    type MessagePhoto,
+    type Quote,
     type ReactionEmoji,
     type SharedPhoto,
   } from '#lib/contracts.ts';
@@ -58,9 +62,18 @@ chat, so nothing carries over from one to the next.
   let options = $state.raw<DOMRect | null>(null);
   let saving = $state.raw<Message | null>(null);
   let allowSave = $state(true);
-  let viewing = $state.raw<{ message: Message; index: number } | null>(null);
+  /** `quoted`: opened from a reply, so the message itself may be far away. */
+  let viewing = $state.raw<{ message: Message; index: number; quoted?: true } | null>(null);
   let menu = $state.raw<{ id: string; near: DOMRect } | null>(null);
-  let answeringId = $state<string | null>(null);
+  let answering = $state.raw<{ message: Message; photo?: MessagePhoto } | null>(null);
+  let editing = $state.raw<{ id: string; text: string } | null>(null);
+  /** The first message that had not been seen when this chat was opened or came back into view. */
+  let firstNew = $state<string | null>(null);
+  /** What arrives before the chat is on the screen counts as not seen. */
+  let away = true;
+  let atEnd = $state(true);
+  /** The newest message that was in view at the end of the chat. */
+  let reached = $state(0);
   /** Briefly marked after jumping to it from a reply. */
   let found = $state<string | null>(null);
   let list: HTMLDivElement;
@@ -68,6 +81,8 @@ chat, so nothing carries over from one to the next.
   /** Kept when a send fails, so trying again cannot create a second message. */
   let clientId = newId();
   let markedSeq = 0;
+  /** Everything up to here is loaded. A message of my own can be newer, with a gap before it. */
+  let completeSeq = 0;
 
   const attachedIds = $derived(new Set(attached.map((photo) => photo.id)));
   const room = $derived(MAX_PHOTOS_PER_MESSAGE - attached.length);
@@ -84,7 +99,19 @@ chat, so nothing carries over from one to the next.
   );
   const title = $derived(conversation ? chat.title(conversation) : '');
   const inMenu = $derived(messages.find(({ id, unsent }) => id === menu?.id && !unsent));
-  const answering = $derived(messages.find(({ id, unsent }) => id === answeringId && !unsent));
+  /** Null again when the message was unsent elsewhere. */
+  const edit = $derived(
+    editing && messages.some(({ id, unsent }) => id === editing!.id && !unsent) ? editing : null,
+  );
+  const editHasPhotos = $derived(
+    messages.some(({ id, photoCount }) => id === edit?.id && photoCount > 0),
+  );
+  /** Messages from others further down. */
+  const below = $derived(
+    atEnd
+      ? 0
+      : messages.filter((m) => m.seq > reached && m.senderId !== chat.me.id && !m.notice).length,
+  );
   const lastMine = $derived(
     messages.findLast((m) => m.senderId === chat.me.id && !m.unsent && !m.notice),
   );
@@ -107,11 +134,10 @@ chat, so nothing carries over from one to the next.
 
   /** Keeps the newest message in view when the keyboard opens or the message box grows. */
   function stayAtEnd(node: HTMLElement) {
-    let atEnd = true;
     let height = node.clientHeight;
     const onScroll = () => {
       // While the height changes, the position says nothing about what the person was looking at.
-      if (node.clientHeight === height) atEnd = nearBottom(node);
+      if (node.clientHeight === height) checkEnd(node);
     };
     const observer = new ResizeObserver(() => {
       height = node.clientHeight;
@@ -125,23 +151,59 @@ chat, so nothing carries over from one to the next.
     };
   }
 
+  function checkEnd(node: HTMLElement = list) {
+    atEnd = nearBottom(node);
+    if (atEnd) reached = messages.at(-1)?.seq ?? 0;
+  }
+
   async function scrollToEnd() {
     await tick();
     list.scrollTop = list.scrollHeight;
   }
 
+  /** To the end, or to where the new messages start if they do not all fit. */
+  async function showNewest() {
+    await scrollToEnd();
+    const line = list.querySelector('.new');
+    if (line && line.getBoundingClientRect().top < list.getBoundingClientRect().top)
+      line.scrollIntoView({ block: 'start' });
+  }
+
   function merge(incoming: Message[]) {
     const bySeq = new Map([...messages, ...incoming].map((message) => [message.seq, message]));
     messages = [...bySeq.values()].sort((a, b) => a.seq - b.seq);
-    emptyQuotes(incoming);
+    updateQuotes(incoming);
   }
 
-  /** Replies carry a part of what they answer. When that is unsent, it has to go there too. */
-  function emptyQuotes(changed: Message[]) {
-    const gone = new Set(changed.filter(({ unsent }) => unsent).map(({ id }) => id));
-    for (const { replyTo } of messages)
-      if (replyTo && gone.has(replyTo.id))
-        Object.assign(replyTo, { body: '', photo: null, unsent: true });
+  /** Replies carry a part of what they answer. When that is changed or unsent, so are they. */
+  function updateQuotes(changed: Message[]) {
+    const now = new Map(changed.map((message) => [message.id, message]));
+    for (const { replyTo } of messages) {
+      const original = replyTo && now.get(replyTo.id);
+      if (!original) continue;
+      if (original.unsent)
+        Object.assign(replyTo, { body: '', photo: null, photoIndex: null, unsent: true });
+      else replyTo.body = [...original.body].slice(0, MAX_QUOTE_LENGTH).join('');
+    }
+    const answered = answering && now.get(answering.message.id);
+    if (answered) answering = answered.unsent ? null : { ...answering, message: answered };
+  }
+
+  /** How far this person had read before opening the chat now. */
+  async function readSoFar(): Promise<number> {
+    if (!conversation) await chat.refresh();
+    return conversation?.members.find(({ id }) => id === chat.me.id)?.lastReadSeq ?? 0;
+  }
+
+  /** Everything since `seq`, so that no gap is left after a long time away. At least one page. */
+  async function loadSince(seq: number) {
+    let page = await api.messages(id);
+    const found = page.messages;
+    while (page.hasMore && page.messages[0] && page.messages[0].seq > seq) {
+      page = await api.messages(id, page.messages[0].seq, MAX_MESSAGE_PAGE);
+      found.unshift(...page.messages);
+    }
+    return { messages: found, hasMore: page.hasMore };
   }
 
   function markRead() {
@@ -154,13 +216,30 @@ chat, so nothing carries over from one to the next.
 
   async function loadNewest() {
     try {
-      const follow = !loaded || nearBottom();
-      const result = await api.messages(id);
-      if (!loaded) hasMore = result.hasMore;
+      const known = loaded ? completeSeq : await readSoFar();
+      const result = await loadSince(known);
+      // Two of these can run at once, and the second one must not scroll again.
+      const before = new Set(messages.map((message) => message.id));
+      const arrived = result.messages.some((message) => !before.has(message.id));
+      const follow = !loaded || (arrived && nearBottom());
+      const marked = firstNew;
+      if (!loaded) {
+        hasMore = result.hasMore;
+        reached = known;
+      }
       merge(result.messages);
+      completeSeq = Math.max(completeSeq, result.messages.at(-1)?.seq ?? 0);
+      if (away)
+        firstNew ??=
+          result.messages.find(
+            (m) => m.seq > known && m.senderId !== chat.me.id && !m.notice && !m.unsent,
+          )?.id ?? null;
+      if (document.visibilityState === 'visible') away = false;
       loaded = true;
       error = '';
-      if (follow) await scrollToEnd();
+      // The line stays while the chat is open, but only leads the way once.
+      if (follow) await (firstNew === marked ? scrollToEnd() : showNewest());
+      checkEnd();
       settled = true;
       markRead();
     } catch (cause) {
@@ -171,11 +250,14 @@ chat, so nothing carries over from one to the next.
   /** After someone reacted to a message or unsent it. */
   async function update(messageId: string) {
     const loaded = messages.some(({ id }) => id === messageId);
-    if (!loaded && !messages.some(({ replyTo }) => replyTo?.id === messageId)) return;
+    const quoted =
+      answering?.message.id === messageId ||
+      messages.some(({ replyTo }) => replyTo?.id === messageId);
+    if (!loaded && !quoted) return;
     try {
       const changed = await api.message(messageId);
       // An older message must not appear on its own, far from those around it.
-      await keepEnd(() => (loaded ? merge([changed]) : emptyQuotes([changed])));
+      await keepEnd(() => (loaded ? merge([changed]) : updateQuotes([changed])));
     } catch (cause) {
       error = errorText(cause);
     }
@@ -233,9 +315,47 @@ chat, so nothing carries over from one to the next.
     return Object.entries(names);
   }
 
-  function answer(message: Message) {
-    answeringId = message.id;
+  function answer(message: Message, photo?: MessagePhoto) {
+    editing = null;
+    answering = { message, photo };
     composer.focus();
+  }
+
+  /** From an open photo, whose message may not be loaded here. */
+  async function answerPhoto(messageId: string, photo: MessagePhoto) {
+    viewing = null;
+    showPhotos = false;
+    try {
+      const message = messages.find(({ id }) => id === messageId) ?? (await api.message(messageId));
+      // The box can be written in only after the viewer is gone.
+      await tick();
+      answer(message, photo);
+    } catch (cause) {
+      error = errorText(cause);
+    }
+  }
+
+  function startEditing(message: Message) {
+    answering = null;
+    editing = { id: message.id, text: message.body };
+    composer.focus();
+  }
+
+  async function saveEdit() {
+    if (!edit || sending || (!edit.text.trim() && !editHasPhotos)) return;
+    sending = true;
+    error = '';
+    try {
+      const { id, text } = edit;
+      const changed = await api.edit(id, text.trim());
+      await keepEnd(() => merge([changed]));
+      // Unless it was changed again in the meantime.
+      if (editing?.id === id && editing.text === text) editing = null;
+    } catch (cause) {
+      error = errorText(cause);
+    } finally {
+      sending = false;
+    }
   }
 
   async function copyText(message: Message) {
@@ -263,7 +383,10 @@ chat, so nothing carries over from one to the next.
         ? [{ label: 'Copy text', icon: 'copy', run: () => copyText(message) } as const]
         : []),
       ...(message.senderId === chat.me.id
-        ? [{ label: 'Unsend', icon: 'trash', danger: true, run: () => unsend(message) } as const]
+        ? ([
+            { label: 'Edit', icon: 'edit', run: () => startEditing(message) },
+            { label: 'Unsend', icon: 'trash', danger: true, run: () => unsend(message) },
+          ] as const)
         : []),
     ];
   };
@@ -282,6 +405,18 @@ chat, so nothing carries over from one to the next.
     found = target.id;
   }
 
+  /** A reply to one photo opens that photo. Other replies go to their message. */
+  async function openQuoted(quote: Quote) {
+    if (quote.photoIndex === null || quote.unsent) return jumpTo(quote);
+    try {
+      const message = messages.find(({ id }) => id === quote.id) ?? (await api.message(quote.id));
+      viewing = { message, index: quote.photoIndex, quoted: true };
+      error = '';
+    } catch (cause) {
+      error = errorText(cause);
+    }
+  }
+
   // Picked in the search of all chats. Waits until this chat has scrolled to its end by itself.
   $effect(() => {
     if (!settled || chat.target?.conversationId !== id) return;
@@ -289,6 +424,12 @@ chat, so nothing carries over from one to the next.
     chat.target = null;
     void jumpTo(target);
   });
+
+  function showQuoted() {
+    const { id } = viewing!.message;
+    viewing = null;
+    void jumpTo({ id });
+  }
 
   /** Such as "December 2026". */
   const month = ({ sentAt }: SharedPhoto) =>
@@ -329,18 +470,25 @@ chat, so nothing carries over from one to the next.
   }
 
   async function send() {
+    if (edit) return saveEdit();
     const body = draft.trim();
     if (sending || (!body && attached.length === 0)) return;
     sending = true;
     error = '';
     try {
+      const text = draft;
+      const answered = answering;
       const assetIds = attached.map((photo) => photo.id);
-      const replyTo = answering?.id;
-      merge([await api.send(id, { clientId, body, assetIds, allowSave, replyTo })]);
-      answeringId = null;
+      const replyTo = answering?.message.id;
+      const replyPhoto = answering?.photo?.id;
+      merge([await api.send(id, { clientId, body, assetIds, allowSave, replyTo, replyPhoto })]);
+      firstNew = null;
       clientId = newId();
-      chat.drafts.set(id, '');
-      attached = [];
+      // What was added while sending belongs to the next message.
+      if (answering?.message.id === answered?.message.id && answering?.photo === answered?.photo)
+        answering = null;
+      if (draft.startsWith(text)) chat.drafts.set(id, draft.slice(text.length).trimStart());
+      attached = attached.filter((photo) => !assetIds.includes(photo.id));
       if (assetIds.length) void chat.refreshOutbox().catch(() => {});
       await scrollToEnd();
     } catch (cause) {
@@ -366,12 +514,19 @@ chat, so nothing carries over from one to the next.
           senderPhotoCount: 0,
           replyTo: null,
           reactions: [],
+          edited: false,
           unsent: true,
         },
       ]);
     } catch (cause) {
       error = errorText(cause);
     }
+  }
+
+  function onVisibility() {
+    if (document.visibilityState === 'visible') return void loadNewest();
+    away = true;
+    firstNew = null;
   }
 
   async function toggleMuted() {
@@ -405,7 +560,7 @@ chat, so nothing carries over from one to the next.
   });
 </script>
 
-<svelte:document onvisibilitychange={markRead} />
+<svelte:document onvisibilitychange={onVisibility} />
 
 <section aria-label="Chat with {title}">
   <header>
@@ -454,6 +609,7 @@ chat, so nothing carries over from one to the next.
       {const day = $derived(dayLabel(message.createdAt))}
       {const previous = $derived(messages[index - 1])}
       {#if !previous || dayLabel(previous.createdAt) !== day}<p class="day muted">{day}</p>{/if}
+      {#if message.id === firstNew}<p class="new">New messages</p>{/if}
       {#if message.notice}
         <p class="day muted">{noticeText(message, chat.me.id)}</p>
       {:else}
@@ -478,7 +634,13 @@ chat, so nothing carries over from one to the next.
             {:else}
               {#if message.replyTo}
                 {const quote = $derived(message.replyTo)}
-                <button class="quoted" title="Go to this message" onclick={() => jumpTo(quote)}>
+                <button
+                  class="quoted"
+                  title={quote.photoIndex === null || quote.unsent
+                    ? 'Go to this message'
+                    : 'Open this photo'}
+                  onclick={() => openQuoted(quote)}
+                >
                   <QuoteText {quote} me={chat.me.id} />
                 </button>
               {/if}
@@ -490,7 +652,7 @@ chat, so nothing carries over from one to the next.
                 />
               {/if}
               {#if ownerNote(message)}<small class="muted">{ownerNote(message)}</small>{/if}
-              {#if message.body}<p class="bubble">{message.body}</p>{/if}
+              {#if message.body}<p class="bubble"><MessageText text={message.body} /></p>{/if}
               {#if message.reactions.length}
                 <div class="reactions">
                   {#each reactionCounts(message) as [emoji, names] (emoji)}
@@ -507,7 +669,7 @@ chat, so nothing carries over from one to the next.
               {/if}
             {/if}
             <small class="muted">
-              {timeOfDay(message.createdAt)}
+              {timeOfDay(message.createdAt)}{message.edited ? ' · Edited' : ''}
               {#if message.id === lastMine?.id}{seenBy(message)}{/if}
             </small>
           </div>
@@ -526,6 +688,18 @@ chat, so nothing carries over from one to the next.
     {/each}
   </div>
 
+  {#if !atEnd && loaded}
+    <div class="latest">
+      <button
+        class="icon-button"
+        aria-label={below ? `Go to the latest message, ${below} new` : 'Go to the latest message'}
+        onclick={() => (list.scrollTop = list.scrollHeight)}
+      >
+        <Icon name="down" />
+        {#if below}<span class="count">{below > 99 ? '99+' : below}</span>{/if}
+      </button>
+    </div>
+  {/if}
   {#if !chat.online}<p class="muted notice offline" role="status">Reconnecting…</p>{/if}
   {#if error}<p class="error notice" role="alert">{error}</p>{/if}
   <form
@@ -534,7 +708,7 @@ chat, so nothing carries over from one to the next.
       void send();
     }}
   >
-    {#if waiting.length && room > 0}
+    {#if waiting.length && room > 0 && !edit}
       <div class="waiting">
         <span>
           {waiting.length}{chat.outbox?.hasMore ? '+' : ''} waiting from Immich
@@ -556,7 +730,7 @@ chat, so nothing carries over from one to the next.
         </button>
       </div>
     {/if}
-    {#if attached.length}
+    {#if attached.length && !edit}
       <ul class="attached" aria-label="Photos to send">
         {#each attached.slice(0, ATTACHED_SHOWN) as photo (photo.id)}
           <li>
@@ -580,7 +754,7 @@ chat, so nothing carries over from one to the next.
         {/if}
       </ul>
     {/if}
-    {#if attached.some((photo) => photo.own)}
+    {#if attached.some((photo) => photo.own) && !edit}
       <label class="allow">
         <input
           type="checkbox"
@@ -593,41 +767,64 @@ chat, so nothing carries over from one to the next.
         </span>
       </label>
     {/if}
-    {#if answering}
-      {const { id, seq, senderId, senderName, body, photos } = $derived(answering)}
+    {#if edit}
+      <div class="answering" role="group" aria-label="Editing">
+        <span class="muted">Editing your message</span>
+        <button
+          type="button"
+          class="icon-button"
+          aria-label="Cancel editing"
+          onclick={() => (editing = null)}
+        >
+          <Icon name="close" size={18} />
+        </button>
+      </div>
+    {:else if answering}
+      {const { id, seq, senderId, senderName, body, photos } = $derived(answering.message)}
+      {const { photo } = $derived(answering)}
       <div class="answering" role="group" aria-label="Replying to">
         <QuoteText
-          quote={{ id, seq, senderId, senderName, body, photo: photos[0] ?? null, unsent: false }}
+          quote={{
+            ...{ id, seq, senderId, senderName, body, unsent: false },
+            photo: photo ?? photos[0] ?? null,
+            // Only whether there is one matters here.
+            photoIndex: photo ? 0 : null,
+          }}
           me={chat.me.id}
         />
         <button
           type="button"
           class="icon-button"
           aria-label="Cancel reply"
-          onclick={() => (answeringId = null)}
+          onclick={() => (answering = null)}
         >
           <Icon name="close" size={18} />
         </button>
       </div>
     {/if}
     <div class="compose">
-      <button
-        type="button"
-        class="icon-button"
-        aria-label="Add photos"
-        onclick={() => (picking = true)}
-      >
-        <Icon name="photo" />
-      </button>
+      {#if !edit}
+        <button
+          type="button"
+          class="icon-button"
+          aria-label="Add photos"
+          onclick={() => (picking = true)}
+        >
+          <Icon name="photo" />
+        </button>
+      {/if}
       <textarea
         rows="1"
         aria-label="Message"
         placeholder="Message"
         maxlength={MAX_MESSAGE_LENGTH}
-        bind:value={() => draft, (text) => chat.drafts.set(id, text)}
+        bind:value={
+          () => (edit ? edit.text : draft),
+          (text) => (edit ? (editing = { id: edit.id, text }) : chat.drafts.set(id, text))
+        }
         bind:this={composer}
         onkeydown={(event) => {
-          if (event.key === 'Escape') answeringId = null;
+          if (event.key === 'Escape') answering = editing = null;
           if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
           // On-screen keyboards have no Shift+Enter, so there Enter starts a new line.
           if (isTouch()) return;
@@ -636,11 +833,12 @@ chat, so nothing carries over from one to the next.
         }}></textarea>
       <button
         class="icon-button"
-        aria-label={sending ? 'Sending' : 'Send'}
+        aria-label={edit ? 'Save change' : sending ? 'Sending' : 'Send'}
         onmousedown={(event) => event.preventDefault()}
-        disabled={sending || (!draft.trim() && !attached.length)}
+        disabled={sending ||
+          (edit ? !edit.text.trim() && !editHasPhotos : !draft.trim() && !attached.length)}
       >
-        <Icon name="send" />
+        <Icon name={edit ? 'check' : 'send'} />
       </button>
     </div>
   </form>
@@ -662,12 +860,17 @@ chat, so nothing carries over from one to the next.
     keepLabel={keepLabel(viewing.message)}
     keep={(photo) => keepPhoto(viewing!.message, photo, chat.me.id)}
     onsave={() => (saving = viewing!.message)}
+    start={viewing.quoted && viewing.index}
+    onreply={(photo) => answerPhoto(viewing!.message.id, photo)}
+    onshow={viewing.quoted && showQuoted}
     onclose={() => (viewing = null)}
   />
 {:else if viewing}
   <Lightbox
     photos={viewing.message.photos}
     start={viewing.index}
+    onreply={(photo) => answerPhoto(viewing!.message.id, photo)}
+    onshow={viewing.quoted && showQuoted}
     keep={(photo) => keepPhoto(viewing!.message, photo, chat.me.id)}
     onclose={() => (viewing = null)}
   />
@@ -701,6 +904,7 @@ chat, so nothing carries over from one to the next.
       showPhotos = false;
       void jumpTo({ id: photo.messageId });
     }}
+    onreply={(photo) => answerPhoto(photo.messageId, photo)}
     onclose={() => (showPhotos = false)}
   />
 {/if}
@@ -761,6 +965,48 @@ chat, so nothing carries over from one to the next.
     display: flex;
     flex-direction: column;
     gap: 8px;
+  }
+  .new {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--accent);
+  }
+  .new::before,
+  .new::after {
+    content: '';
+    flex: 1;
+    border-top: 1px solid var(--accent);
+  }
+  /* Takes no space, so it can come and go without moving the messages. */
+  .latest {
+    position: relative;
+    height: 0;
+  }
+  .latest button {
+    position: absolute;
+    right: 14px;
+    bottom: 10px;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    color: var(--accent);
+    background: var(--raised);
+    box-shadow: 0 2px 10px rgb(0 0 0 / 0.18);
+  }
+  .count {
+    position: absolute;
+    top: -8px;
+    right: -4px;
+    min-width: 22px;
+    padding: 0 6px;
+    border-radius: 11px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    line-height: 22px;
+    color: #fff;
+    background: var(--mine);
   }
   .older,
   .hello,

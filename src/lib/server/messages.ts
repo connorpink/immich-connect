@@ -95,6 +95,7 @@ export async function loadMessages(db: Db, viewer: Viewer, ids: string[]): Promi
     clientId: message.client_id,
     body: message.deleted_at ? '' : message.body,
     createdAt: message.created_at.toISOString(),
+    edited: message.edited_at !== null && !message.deleted_at,
     unsent: message.deleted_at !== null,
     photos: message.deleted_at
       ? []
@@ -129,6 +130,7 @@ async function loadQuotes(db: Db, viewer: Viewer, ids: string[]): Promise<Map<st
     )
     .select([
       'answer.id as answer_id',
+      'answer.reply_photo',
       'quoted.id',
       'quoted.seq',
       'quoted.sender_id',
@@ -147,11 +149,20 @@ async function loadQuotes(db: Db, viewer: Viewer, ids: string[]): Promise<Map<st
       'in',
       quoted.map(({ id }) => id),
     )
-    .where('position', '=', 0)
+    .where((eb) =>
+      eb.or([
+        eb('position', '=', 0),
+        eb('id', 'in', [...quoted.map(({ reply_photo }) => reply_photo), null]),
+      ]),
+    )
+    .orderBy('position')
     .execute();
   return new Map(
     quoted.map((message) => {
-      const photo = photos.find(({ message_id }) => message_id === message.id);
+      const chosen = photos.find(
+        ({ id, message_id }) => id === message.reply_photo && message_id === message.id,
+      );
+      const photo = chosen ?? photos.find(({ message_id }) => message_id === message.id);
       const unsent = message.deleted_at !== null;
       return [
         message.answer_id,
@@ -162,6 +173,7 @@ async function loadQuotes(db: Db, viewer: Viewer, ids: string[]): Promise<Map<st
           senderName: message.display_name,
           body: unsent ? '' : [...message.body].slice(0, MAX_QUOTE_LENGTH).join(''),
           photo: unsent || !photo ? null : toMessagePhoto(photo),
+          photoIndex: unsent || !chosen ? null : chosen.position,
           unsent,
         },
       ];
@@ -383,6 +395,8 @@ export async function sendMessage(
     const quoted = await requireMessage(db, viewer, input.replyTo, conversationId);
     if (quoted.deleted_at || quoted.notice)
       throw new AppError('invalid_request', 'The message you are replying to is gone');
+    if (input.replyPhoto && !(await hasPhoto(db, input.replyTo, input.replyPhoto)))
+      throw new AppError('invalid_request', 'That photo is not in the message');
   }
   const other =
     kind === 'direct' && input.assetIds.length
@@ -407,6 +421,7 @@ export async function sendMessage(
           body: input.body,
           allow_save: input.allowSave && own.length > 0,
           reply_to: input.replyTo ?? null,
+          reply_photo: input.replyPhoto ?? null,
         })
         .returning(['seq', 'created_at'])
         .executeTakeFirstOrThrow();
@@ -463,6 +478,18 @@ export async function sendMessage(
   return (await loadMessages(db, viewer, [messageId]))[0]!;
 }
 
+/** Whether a message contains this photo, or any. */
+async function hasPhoto(db: Db, messageId: string, photoId?: string): Promise<boolean> {
+  const row = await db
+    .selectFrom('message_assets')
+    .select('id')
+    .where('message_id', '=', messageId)
+    .$if(photoId !== undefined, (query) => query.where('id', '=', photoId!))
+    .limit(1)
+    .executeTakeFirst();
+  return row !== undefined;
+}
+
 /** The other person in a direct chat. */
 async function otherPerson(
   db: Db,
@@ -505,6 +532,37 @@ async function findByClientId(
   if (row.conversation_id !== conversationId)
     throw new AppError('invalid_request', 'This client ID was already used');
   return (await loadMessages(db, viewer, [row.id]))[0] ?? null;
+}
+
+/** Replaces the text. Only the sender can do this. The old text is not kept. */
+export async function editMessage(
+  db: Db,
+  viewer: Viewer,
+  messageId: string,
+  body: string,
+): Promise<Message> {
+  const { conversation_id: conversationId } = await requireMessage(db, viewer, messageId);
+  if (!body && !(await hasPhoto(db, messageId)))
+    throw new AppError('invalid_request', 'Write something, or unsend the message');
+  const edited = await db
+    .updateTable('messages')
+    .set((eb) => ({
+      body,
+      // Saving without a change does not count.
+      edited_at: eb.case().when('body', '=', body).then(eb.ref('edited_at')).else(new Date()).end(),
+    }))
+    .where('id', '=', messageId)
+    .where('sender_id', '=', viewer.userId)
+    .where('deleted_at', 'is', null)
+    .where('notice', 'is', null)
+    .executeTakeFirst();
+  if (edited.numUpdatedRows === 0n) throw notFound('Message');
+  await publish(db, await memberIds(db, conversationId), {
+    type: 'message',
+    conversationId,
+    messageId,
+  });
+  return (await loadMessages(db, viewer, [messageId]))[0]!;
 }
 
 /** Erases the text and stops access to the photos. Only the sender can do this. */

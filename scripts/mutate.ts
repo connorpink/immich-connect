@@ -155,6 +155,41 @@ const mutations: Mutation[] = [
     tests: 'resilience',
   },
   {
+    name: 'anyone may edit any message',
+    file: `${S}/messages.ts`,
+    find: `.where('sender_id', '=', viewer.userId)
+    .where('deleted_at', 'is', null)
+    .where('notice', 'is', null)
+    .executeTakeFirst();
+  if (edited`,
+    replace: `.where('deleted_at', 'is', null)
+    .where('notice', 'is', null)
+    .executeTakeFirst();
+  if (edited`,
+    tests: 'edits',
+  },
+  {
+    name: 'an unsent message can be edited',
+    file: `${S}/messages.ts`,
+    find: `.where('sender_id', '=', viewer.userId)
+    .where('deleted_at', 'is', null)
+    .where('notice', 'is', null)
+    .executeTakeFirst();
+  if (edited`,
+    replace: `.where('sender_id', '=', viewer.userId)
+    .where('notice', 'is', null)
+    .executeTakeFirst();
+  if (edited`,
+    tests: 'edits',
+  },
+  {
+    name: 'a reply can point to a photo of another message',
+    file: `${S}/messages.ts`,
+    find: `input.replyPhoto && !(await hasPhoto(db, input.replyTo, input.replyPhoto))`,
+    replace: 'false',
+    tests: 'edits',
+  },
+  {
     name: 'photos of others can be shared',
     file: `${S}/media.ts`,
     find: `[sender, other].find((person) => person?.immichUserId === asset?.ownerId)`,
@@ -186,8 +221,12 @@ const mutations: Mutation[] = [
     name: 'anyone may unsend any message',
     file: `${S}/messages.ts`,
     find: `.where('sender_id', '=', viewer.userId)
-    .where('deleted_at', 'is', null)`,
-    replace: `.where('deleted_at', 'is', null)`,
+    .where('deleted_at', 'is', null)
+    .where('notice', 'is', null)
+    .returning(`,
+    replace: `.where('deleted_at', 'is', null)
+    .where('notice', 'is', null)
+    .returning(`,
     tests: 'access',
   },
   {
@@ -347,10 +386,15 @@ const SLOW = ['photos', 'revocation', 'push', 'resilience'];
 const isSlow = (tests: string) => SLOW.some((name) => tests.includes(name));
 
 // First the unchanged app, because a test that always fails would seem to notice everything.
-const all = [...new Set(mutations.map((mutation) => mutation.tests))].join(' ');
+// Words after the command pick some of them by name, or by the tests that should notice.
+const wanted = process.argv.slice(2);
+const chosen = mutations.filter(
+  ({ name, tests }) => !wanted.length || wanted.some((word) => `${name} ${tests}`.includes(word)),
+);
+const all = [...new Set(chosen.map((mutation) => mutation.tests))].join(' ');
 const jobs: [string, () => Promise<string | null>][] = [
   ['nothing removed: tests pass', () => check(null, all)],
-  ...mutations
+  ...chosen
     .toSorted((a, b) => Number(isSlow(b.tests)) - Number(isSlow(a.tests)))
     .map(
       (mutation) => [mutation.name, () => check(mutation, mutation.tests)] as (typeof jobs)[number],

@@ -104,6 +104,10 @@ export const routes: Route[] = [
     body: c.ReactionRequest,
     response: c.Message,
   }),
+  route('patch', '/messages/{id}', 'Change the text of my message', {
+    body: c.EditMessageRequest,
+    response: c.Message,
+  }),
   route('delete', '/messages/{id}', 'Unsend my message and its photos', { ok: 204 }),
   route('get', '/messages/{id}/photos', 'All photos of a message, 100 per page', {
     query: ['after'],

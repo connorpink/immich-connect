@@ -25,6 +25,8 @@ One of the icons drawn in this file. Always decorative: the button around it car
     search: 'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5L20 20',
     devices: 'M3 5h13v4M3 5v10h8M7 19h4M14 11h7v9h-7z',
     chat: 'M4 5h16v11H11l-4 4v-4H4z',
+    down: 'M12 5v14M6 13l6 6 6-6',
+    edit: 'M4 20l1-5L16 4l4 4L9 19zM13.5 6.5l4 4',
     album: 'M4 8h16v12H4zM7 4h10M12 11v6M9 14h6',
   };
   export type IconName = keyof typeof paths;

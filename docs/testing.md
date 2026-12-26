@@ -23,6 +23,7 @@
 - `push.test.ts` starts a second Connect and an imitation of a push service. It decrypts what arrives and checks who gets a notification, what it reveals and where the server may send. It waits for the recheck interval too.
 - `search.test.ts` covers finding messages and the photos of a chat, and what stays hidden there.
 - `devices.test.ts` covers the list of logins and ending one from another.
+- `edits.test.ts` covers changing sent messages and answering one photo.
 - `migrations.test.ts` upgrades a database that holds data from the first version.
 - `library.test.ts` covers finding photos by album, person and date, and the "Send with Connect" album.
 - `photos.test.ts` covers sharing, unsending, locked photos, and that no key reaches a browser.
@@ -30,7 +31,7 @@
 
 ## Browser tests
 
-`phone.test.ts` runs twice, as an Android phone and as an iPhone. `finding.test.ts` runs on those and on a desktop screen, the other files only on the desktop. To run one group: `./scripts/stack.sh e2e --project=iphone`.
+`phone.test.ts` runs twice, as an Android phone and as an iPhone. `finding.test.ts` and `talking.test.ts` run on those and on a desktop screen, the other files only on the desktop. To run one group: `./scripts/stack.sh e2e --project=iphone`.
 
 Tests create their own accounts and delete them afterwards.
 

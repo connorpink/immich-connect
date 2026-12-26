@@ -12,12 +12,15 @@ their own only join an album. Closing it stops after the ones in progress.
     load,
     copies,
     own,
+    ondone,
     onclose,
   }: {
     load: () => Promise<{ id: string; own: boolean }[]>;
     copies: number;
     /** How many already belong to this person. */
     own: number;
+    /** When it has finished, but still shows the result. */
+    ondone?: () => void;
     onclose: () => void;
   } = $props();
 
@@ -79,6 +82,7 @@ their own only join an album. Closing it stops after the ones in progress.
       };
       await Promise.all(Array.from({ length: AT_ONCE }, work));
       result = totals;
+      ondone?.();
     } catch (cause) {
       error = errorText(cause);
     } finally {

@@ -10,7 +10,8 @@ The message that a reply is about, in short: who wrote it, the start of it and i
   const text = $derived(
     quote.unsent
       ? 'Message unsent'
-      : quote.body || (quote.photo?.kind === 'video' ? 'Video' : 'Photo'),
+      : (quote.photoIndex === null && quote.body) ||
+          (quote.photo?.kind === 'video' ? 'Video' : 'Photo'),
   );
 </script>
 

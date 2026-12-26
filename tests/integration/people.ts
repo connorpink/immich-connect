@@ -100,6 +100,7 @@ export async function send(
     clientId?: string;
     allowSave?: boolean;
     replyTo?: string;
+    replyPhoto?: string;
   },
 ) {
   return person.client.post(`/conversations/${conversationId}/messages`, {

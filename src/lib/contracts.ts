@@ -24,6 +24,9 @@ export const REACTIONS = {
 } as const;
 export type ReactionEmoji = keyof typeof REACTIONS;
 
+/** Text for the database, which cannot store the null character. */
+const Text = z.string().refine((text) => !text.includes('\0'), 'contains a null character');
+
 export const Person = z.object({
   /** Immich user ID. */
   id: z.uuid(),
@@ -57,8 +60,10 @@ export const Quote = z.object({
   senderId: z.uuid(),
   senderName: z.string(),
   body: z.string(),
-  /** The first one, if there are any. */
+  /** The one the reply is about, or else the first, if there are any. */
   photo: MessagePhoto.nullable(),
+  /** Where that photo is in its message. Null when the reply is about the whole message. */
+  photoIndex: z.number().nullable(),
   unsent: z.boolean(),
 });
 
@@ -97,6 +102,7 @@ export const Message = z.object({
   /** Oldest first. */
   reactions: z.array(Reaction),
   createdAt: z.iso.datetime(),
+  edited: z.boolean(),
   unsent: z.boolean(),
 });
 
@@ -154,10 +160,17 @@ export const SendMessageRequest = z
     allowSave: z.boolean().default(false),
     /** The message this one answers. */
     replyTo: z.uuid().optional(),
+    /** One photo of that message, if the answer is about that one. */
+    replyPhoto: z.uuid().optional(),
   })
+  .refine((m) => !m.replyPhoto || m.replyTo, 'replyPhoto needs replyTo')
   .refine((m) => m.body.length > 0 || m.assetIds.length > 0, 'Write something or add a photo')
   .refine((m) => new Set(m.assetIds).size === m.assetIds.length, 'The same photo is listed twice');
 
+/** An empty text is allowed only for messages with photos. */
+export const EditMessageRequest = z.object({
+  body: Text.trim().max(MAX_MESSAGE_LENGTH),
+});
 /** Null takes the reaction back. */
 export const ReactionRequest = z.object({
   emoji: z.enum(Object.keys(REACTIONS) as [ReactionEmoji, ...ReactionEmoji[]]).nullable(),
