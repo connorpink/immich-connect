@@ -28,6 +28,8 @@ One of the icons drawn in this file. Always decorative: the button around it car
     down: 'M12 5v14M6 13l6 6 6-6',
     edit: 'M4 20l1-5L16 4l4 4L9 19zM13.5 6.5l4 4',
     album: 'M4 8h16v12H4zM7 4h10M12 11v6M9 14h6',
+    settings:
+      'M10.4 5.6L10.6 2.9L13.4 2.9L13.6 5.6L15.4 6.3L17.4 4.6L19.4 6.6L17.7 8.6L18.4 10.4L21.1 10.6L21.1 13.4L18.4 13.6L17.7 15.4L19.4 17.4L17.4 19.4L15.4 17.7L13.6 18.4L13.4 21.1L10.6 21.1L10.4 18.4L8.6 17.7L6.6 19.4L4.6 17.4L6.3 15.4L5.6 13.6L2.9 13.4L2.9 10.6L5.6 10.4L6.3 8.6L4.6 6.6L6.6 4.6L8.6 6.3zM12 14.8a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6z',
   };
   export type IconName = keyof typeof paths;
 </script>

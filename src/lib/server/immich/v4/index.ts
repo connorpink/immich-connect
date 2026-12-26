@@ -109,7 +109,8 @@ export function createV4Gateway(immichUrl: string): ImmichGateway {
   });
 
   async function getMe(token: string) {
-    return toUser(await call('get profile', schemas.user, () => sdk.getMyUser(options(token))));
+    const me = await call('get profile', schemas.me, () => sdk.getMyUser(options(token)));
+    return { ...toUser(me), email: me.email };
   }
 
   /** The login answer lacks parts of the profile, so it is read separately. */

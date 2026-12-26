@@ -28,6 +28,12 @@ const devicesOf = async (client: Client): Promise<Device[]> =>
   (await client.json('/sessions')).devices;
 const signOut = (client: Client, id: string) => client.code('DELETE', `/sessions/${id}`);
 
+it('tells only me my email address', async () => {
+  expect(await ann.client.json('/profile')).toEqual({ name: 'Ann', email: ann.email });
+  expect(await ben.client.json('/profile')).toEqual({ name: 'Ben', email: ben.email });
+  expect(JSON.stringify(await ben.client.json('/people'))).not.toContain(ann.email);
+});
+
 it('lists only my own logins, this one first', async () => {
   const phone = await login(ann);
   const devices = await devicesOf(phone);

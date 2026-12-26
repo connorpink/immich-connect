@@ -7,6 +7,9 @@ export const user = z.object({
   profileImagePath: z.string().nullable(),
 });
 
+/** Immich tells more about the person who asks than about others. */
+export const me = user.extend({ email: z.string() });
+
 export const login = z.object({ accessToken: z.string().min(1) });
 
 export const asset = z.object({

@@ -7,6 +7,11 @@ export interface ImmichUser {
   name: string;
 }
 
+/** The account of the person asking. */
+export interface ImmichProfile extends ImmichUser {
+  email: string;
+}
+
 /** A login. The token gives full access to this account and must never reach a browser. */
 export interface ImmichSession {
   token: string;
@@ -88,7 +93,7 @@ export interface ImmichGateway {
     codeVerifier: string;
   }): Promise<ImmichSession>;
   logout(token: string): Promise<void>;
-  getMe(token: string): Promise<ImmichUser>;
+  getMe(token: string): Promise<ImmichProfile>;
   /** Only the users Immich's privacy setting lets this user see. */
   listVisibleUsers(token: string): Promise<ImmichUser[]>;
   /** For people already in a conversation. Ignores Immich's privacy setting: never for discovery. */

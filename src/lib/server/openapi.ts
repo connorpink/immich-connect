@@ -37,6 +37,7 @@ export const routes: Route[] = [
   }),
   route('post', '/auth/logout', 'Log out of Connect and end its Immich session', { ok: 204 }),
   route('get', '/me', 'The logged-in user', { response: c.Me }),
+  route('get', '/profile', 'My name and email address in Immich', { response: c.Profile }),
   route('get', '/sessions', 'Where I am logged in', { response: c.DeviceList }),
   route('delete', '/sessions/{id}', 'Log out one of my devices', { ok: 204 }),
   route('get', '/people', 'Immich users this user may see', { response: c.PeopleList }),
