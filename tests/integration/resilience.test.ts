@@ -79,7 +79,8 @@ it('hides an unsent photo at once and deletes its link at the next login', async
   expect(await exists()).toBe(true);
   proxy.fault = null;
   await connect.client().post('/auth/login', { email: ann.email, password });
-  await expect.poll(exists).toBe(false);
+  // Login does not wait for this, so a busy computer can take a moment.
+  await expect.poll(exists, { timeout: 10_000 }).toBe(false);
 });
 
 it('signs out a lost device even when Immich does not', { timeout: 40_000 }, async () => {

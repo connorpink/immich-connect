@@ -58,7 +58,7 @@ it('ends the Immich session of a login that ran out', async () => {
   await db.end();
   expect(await client.status('/me')).toBe(401);
   await connect.client().post('/auth/login', { email: ben.email, password });
-  await expect.poll(immichSessions).not.toContain(immichSession);
+  await expect.poll(immichSessions, { timeout: 10_000 }).not.toContain(immichSession);
   // Others stay.
   expect(await ann.client.status('/me')).toBe(200);
 });

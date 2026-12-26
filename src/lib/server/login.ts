@@ -21,9 +21,10 @@ export async function completeLogin(event: RequestEvent, session: ImmichSession)
   setSessionCookie(event, cookie, expiresAt);
   // Login does not wait for any of this.
   void (async () => {
-    await endExpiredSessions(db);
     await finishRevocations(db, userId, session.token);
     await recheckSharedPhotos(db, userId);
+    // Last, because it is about others and must not delay what this person took back.
+    await endExpiredSessions(db);
   })().catch((error) => log.warn('login follow-up failed', { reason: describeError(error) }));
   return { id: userId, name: session.user.name };
 }
