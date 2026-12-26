@@ -61,6 +61,7 @@ function query(values: Record<string, string | number | null | undefined>): stri
 export const api = {
   login: (email: string, password: string) => read(c.Me, '/auth/login', post({ email, password })),
   logout: () => request('/auth/logout', { method: 'POST' }),
+  profile: () => read(c.Profile, '/profile'),
   conversations: async () => (await read(c.ConversationList, '/conversations')).conversations,
   people: async () => (await read(c.PeopleList, '/people')).people,
   startConversation: async (immichUserId: string) =>

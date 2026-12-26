@@ -36,6 +36,9 @@ export const Person = z.object({
 /** The logged-in user. This ID is Connect's own, not the one in Immich. */
 export const Me = z.object({ id: z.uuid(), name: z.string() });
 
+/** My account as Immich has it now. Connect does not store the email address. */
+export const Profile = z.object({ name: z.string(), email: z.string() });
+
 export const LoginRequest = z.object({
   email: z.string().trim().min(1).max(320),
   password: z.string().min(1).max(1024),

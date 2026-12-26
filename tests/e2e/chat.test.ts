@@ -52,6 +52,7 @@ test('two people chat and share photos live', async ({ browser }) => {
   await choose(mine, 'Unsend');
   await expect(carol.page.getByRole('article').last()).toContainText('Message unsent');
 
+  await carol.page.getByRole('button', { name: 'Settings' }).click();
   await carol.page.getByRole('button', { name: 'Log out' }).click();
   await expect(carol.page).toHaveURL(/\/login$/);
   expect(bob.problems).toEqual([]);

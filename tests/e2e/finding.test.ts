@@ -1,4 +1,6 @@
 /** Unsent text, search, the photos of a chat and the list of devices. Runs in every browser. */
+import { readFile } from 'node:fs/promises';
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { createPerson, send, type TestPerson } from '../integration/people.ts';
 import { signIn } from './helpers.ts';
@@ -57,6 +59,7 @@ test('unsent text waits in its chat, and goes when logging out', async ({ browse
 
   await composer(page).fill('For nobody else');
   await toList(page);
+  await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByRole('button', { name: 'Log out' }).click();
   await expect(page).toHaveURL(/\/login$/);
   await expect
@@ -137,8 +140,9 @@ test('another device can be signed out', async ({ browser }) => {
   await row(lost.page, ben).click();
   await composer(lost.page).fill('Private note');
   const { page } = here;
+  await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByRole('button', { name: 'Signed-in devices' }).click();
-  const devices = page.getByRole('dialog').getByRole('listitem');
+  const devices = page.getByRole('dialog', { name: 'Signed-in devices' }).getByRole('listitem');
   // The third is the login of the test itself.
   await expect(devices).toHaveCount(3);
   await expect(devices.first()).toContainText('This device');
@@ -162,4 +166,54 @@ test('another device can be signed out', async ({ browser }) => {
     .poll(() => lost.page.evaluate(() => JSON.stringify(localStorage)))
     .not.toContain('Private note');
   expect(here.problems).toEqual([]);
+});
+
+test('settings show who I am and which Connect this is', async ({ browser, browserName }) => {
+  // The service worker would pass requests on where the test cannot stop them.
+  const { page, problems } = await signIn(browser, ann.email, 'password', {
+    serviceWorkers: 'block',
+  });
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const settings = page.getByRole('dialog', { name: 'Settings' });
+  await expect(settings).toContainText(ann.email);
+  const { version } = JSON.parse(await readFile('package.json', 'utf8')) as { version: string };
+  await expect(settings.getByText(version, { exact: true })).toBeVisible();
+  await expect(settings.getByText(new URL(page.url()).origin, { exact: true })).toBeVisible();
+  const source = settings.getByRole('link', { name: 'github.com/connorpink/immich-connect' });
+  await expect(source).toHaveAttribute('href', 'https://github.com/connorpink/immich-connect');
+  await expect(source).toHaveAttribute('rel', /noreferrer/);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+
+  // Only Chromium lets a test read the clipboard.
+  if (browserName === 'chromium') {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await settings.getByRole('button', { name: 'Copy address' }).click();
+    await expect(settings.getByRole('button', { name: 'Address copied' })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      new URL(page.url()).origin,
+    );
+  }
+
+  // Closing the devices leads back here.
+  await settings.getByRole('button', { name: 'Signed-in devices' }).click();
+  const devices = page.getByRole('dialog', { name: 'Signed-in devices' });
+  await expect(devices).toContainText('This device');
+  await devices.getByRole('button', { name: 'Close' }).click();
+  await expect(devices).toBeHidden();
+  await expect(settings).toBeVisible();
+
+  // Without an answer from Immich, everything else still works.
+  await page.route('**/api/v1/profile', (route) => route.abort());
+  await page.reload();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(settings.getByText(version, { exact: true })).toBeVisible();
+  await expect(settings).not.toContainText(ann.email);
+  await settings.getByRole('button', { name: 'Log out' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  // Someone who is not logged in does not learn the version.
+  const login = await page.request.get('/login');
+  expect(login.status()).toBe(200);
+  expect(await login.text()).not.toContain(`version:"${version}"`);
+  expect((await page.request.get('/api/v1/profile')).status()).toBe(401);
+  expect(problems.filter((problem) => !/Failed to load/i.test(problem))).toEqual([]);
 });

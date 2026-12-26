@@ -8,13 +8,13 @@ The frame of all signed-in pages: the chat list and the live connection.
   import { goto } from '$app/navigation';
   import { api, errorText } from '#lib/api.ts';
   import { Chat } from '#lib/chat.svelte.ts';
-  import Devices from '#lib/components/Devices.svelte';
   import Avatar from '#lib/components/Avatar.svelte';
   import Icon from '#lib/components/Icon.svelte';
   import InstallHint from '#lib/components/InstallHint.svelte';
   import NotificationHint from '#lib/components/NotificationHint.svelte';
   import PeoplePicker from '#lib/components/PeoplePicker.svelte';
   import SearchDialog from '#lib/components/SearchDialog.svelte';
+  import Settings from '#lib/components/Settings.svelte';
   import type { Conversation, Message } from '#lib/contracts.ts';
   import { dayLabel, noticeText, timeOfDay } from '#lib/format.ts';
   import { notifications } from '#lib/notifications.svelte.ts';
@@ -25,7 +25,7 @@ The frame of all signed-in pages: the chat list and the live connection.
   setContext('chat', chat);
   let picking = $state(false);
   let searching = $state(false);
-  let showDevices = $state(false);
+  let showSettings = $state(false);
   const unread = $derived(chat.conversations.reduce((sum, c) => sum + c.unreadCount, 0));
 
   $effect(() => chat.connect());
@@ -179,31 +179,10 @@ The frame of all signed-in pages: the chat list and the live connection.
     <NotificationHint onturnon={() => change(notifications.turnOn())} />
     {#if notificationError}<p class="error note" role="alert">{notificationError}</p>{/if}
     <footer>
-      <span>{chat.me.name}</span>
+      <span class="me">{chat.me.name}</span>
       {#if !chat.online}<span class="muted" role="status">Reconnecting…</span>{/if}
-      {#if notifications.state === 'blocked'}
-        <small class="muted">Notifications are blocked in this device’s settings</small>
-      {:else if notifications.state !== 'unsupported'}
-        <button
-          class="icon-button bell"
-          aria-label="Notifications on this device"
-          aria-pressed={notifications.state === 'on'}
-          disabled={notifications.busy}
-          onclick={() =>
-            change(notifications.state === 'on' ? notifications.turnOff() : notifications.turnOn())}
-        >
-          <Icon name={notifications.state === 'on' ? 'bell' : 'bell-off'} />
-        </button>
-      {/if}
-      <button
-        class="icon-button"
-        aria-label="Signed-in devices"
-        onclick={() => (showDevices = true)}
-      >
-        <Icon name="devices" />
-      </button>
-      <button class="icon-button" aria-label="Log out" onclick={logout}>
-        <Icon name="logout" />
+      <button class="icon-button" aria-label="Settings" onclick={() => (showSettings = true)}>
+        <Icon name="settings" />
       </button>
     </footer>
   </section>
@@ -212,7 +191,15 @@ The frame of all signed-in pages: the chat list and the live connection.
 
 {#if picking}<PeoplePicker onclose={() => (picking = false)} />{/if}
 {#if searching}<SearchDialog onpick={openResult} onclose={() => (searching = false)} />{/if}
-{#if showDevices}<Devices onclose={() => (showDevices = false)} />{/if}
+{#if showSettings}
+  <Settings
+    name={chat.me.name}
+    immichUserId={data.immichUserId}
+    version={data.version}
+    onlogout={logout}
+    onclose={() => (showSettings = false)}
+  />
+{/if}
 
 <style>
   /* Only the lists inside scroll, never the page. */
@@ -243,18 +230,12 @@ The frame of all signed-in pages: the chat list and the live connection.
     padding-bottom: max(10px, var(--safe-bottom));
     border-top: 1px solid var(--line);
   }
-  footer > span:first-child {
+  .me {
     flex: 1;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  footer small {
-    flex: 0 1 auto;
-  }
-  .bell[aria-pressed='true'] {
-    color: var(--accent);
   }
   .note {
     padding: 4px 18px;

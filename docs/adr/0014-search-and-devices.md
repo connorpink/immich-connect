@@ -8,4 +8,6 @@
 
 **Devices.** People can see where they are logged in and end a login from elsewhere. That deletes it in Connect, ends the Immich session behind it and stops its notifications. An app that is open there goes to the login page within 20 seconds. Only a short name such as "Safari on iPhone" is stored, not the browser's full description or an address. An iPhone app on the home screen shows as "iPhone".
 
+**Settings** hold everything about the account and this device: notifications, devices, logging out, and the version, address and source code of Connect. Only people who are logged in see the version, so that a stranger cannot tell which weaknesses to try.
+
 **Cost.** Searching reads every message of a person's chats. Logins in the Immich app itself are not listed; Immich has its own list for those.

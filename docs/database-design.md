@@ -26,6 +26,6 @@ Connect has its own PostgreSQL database and never touches Immich's. Migrations a
 
 ## Not stored
 
-Passwords, email addresses, media files and thumbnails. Messages are stored as plain text.
+Passwords, email addresses (Settings reads your own from Immich each time), media files and thumbnails. Messages are stored as plain text.
 
 Back up the encryption key separately. Without it, everyone must log in again and photos already shared stop opening.

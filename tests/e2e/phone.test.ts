@@ -47,11 +47,16 @@ test('every screen fits', async ({ browser }) => {
   const { page, problems } = await signIn(browser, ann.email, 'password');
   await expect(page.getByRole('link', { name: new RegExp(ben.name) })).toBeVisible();
   await expectFits(page, 'list');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(page.getByRole('dialog', { name: 'Settings' })).toContainText(ann.email);
+  await expectFits(page, 'settings');
+  expect((await new AxeBuilder({ page }).analyze()).violations, 'settings').toEqual([]);
   await page.getByRole('button', { name: 'Signed-in devices' }).click();
-  await expect(page.getByText('This device')).toBeVisible();
+  await expect(page.getByText('This device ·')).toBeVisible();
   await expectFits(page, 'devices');
   expect((await new AxeBuilder({ page }).analyze()).violations, 'devices').toEqual([]);
-  await page.getByRole('button', { name: 'Close' }).click();
+  for (const name of ['Signed-in devices', 'Settings'])
+    await page.getByRole('dialog', { name }).getByRole('button', { name: 'Close' }).click();
   await page.getByRole('link', { name: new RegExp(ben.name) }).click();
   await expect(newest(page)).toBeInViewport();
   await expectFits(page, 'chat');
@@ -408,7 +413,7 @@ test('the page stays put like an app, and long lists still scroll', async ({
   const { page, problems } = await signIn(browser, me.email, 'password');
   const list = page.getByRole('navigation', { name: 'Chats' });
   const title = page.getByRole('heading', { name: 'Chats' });
-  const bottom = page.getByRole('button', { name: 'Log out' });
+  const bottom = page.getByRole('button', { name: 'Settings' });
   await expect(list.getByRole('link')).toHaveCount(1);
   const pageState = () =>
     page.evaluate(() => ({
@@ -781,25 +786,29 @@ test('notifications are turned on and off for this device', async ({ browser, br
   });
   await page.reload();
   const hint = page.getByRole('region', { name: 'Notifications' });
-  const bell = page.getByRole('button', { name: 'Notifications on this device' });
+  const toggle = page.getByRole('switch', { name: 'Notifications on this device' });
+  const openSettings = () => page.getByRole('button', { name: 'Settings' }).tap();
   await expect(hint).toBeVisible();
   await expectFits(page, 'list with a hint');
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await hint.getByRole('button', { name: 'Turn on' }).tap();
-  await expect(bell).toHaveAttribute('aria-pressed', 'true');
   await expect(hint).toBeHidden();
+  await openSettings();
+  await expect(toggle).toBeChecked();
   expect(calls).toEqual(['PUT 204']);
 
   // Stays on, and registers again in case the browser changed something.
   await page.reload();
-  await expect(bell).toHaveAttribute('aria-pressed', 'true');
+  await openSettings();
+  await expect(toggle).toBeChecked();
   expect(calls).toEqual(['PUT 204', 'PUT 204']);
 
-  await bell.tap();
-  await expect(bell).toHaveAttribute('aria-pressed', 'false');
+  await toggle.tap();
+  await expect(toggle).not.toBeChecked();
   expect(calls.at(-1)).toBe('DELETE 204');
   await page.reload();
-  await expect(bell).toHaveAttribute('aria-pressed', 'false');
+  await openSettings();
+  await expect(toggle).not.toBeChecked();
   expect(calls).toHaveLength(3);
   expect(problems).toEqual([]);
 });

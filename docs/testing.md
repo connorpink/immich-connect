@@ -22,7 +22,7 @@
 - `resilience.test.ts` starts a second Connect behind a proxy that breaks Immich on demand: outages, broken downloads, malformed answers. It also checks settings and that logs hold no secrets.
 - `push.test.ts` starts a second Connect and an imitation of a push service. It decrypts what arrives and checks who gets a notification, what it reveals and where the server may send. It waits for the recheck interval too.
 - `search.test.ts` covers finding messages and the photos of a chat, and what stays hidden there.
-- `devices.test.ts` covers the list of logins and ending one from another.
+- `devices.test.ts` covers my own account, the list of logins and ending one from another.
 - `edits.test.ts` covers changing sent messages and answering one photo.
 - `retries.test.ts` covers sending again after a lost answer, with and without changes.
 - `migrations.test.ts` upgrades a database that holds data from the first version.

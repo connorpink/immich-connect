@@ -37,6 +37,7 @@ Connect checks the version while running. With an unsupported one, login and pho
 - Reply to a message or to one photo in it, react, and edit what you sent
 - Search your chats, and see everything shared in one of them in a single grid
 - See where you are signed in, and sign out a device you lost
+- Settings with your account, notifications for this device, and the version you are running
 - View photos full screen: swipe, pinch to zoom, and see full resolution if the sender allows saving
 - Install it on a phone like an app, with notifications and an unread count on its icon
 - Save one, several or all photos others shared to your own Immich library or album, if the sender allows it, and add photos you sent to an album
