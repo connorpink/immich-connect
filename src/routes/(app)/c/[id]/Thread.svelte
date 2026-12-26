@@ -13,18 +13,21 @@ chat, so nothing carries over from one to the next.
   import GroupInfo from '#lib/components/GroupInfo.svelte';
   import Icon from '#lib/components/Icon.svelte';
   import Lightbox from '#lib/components/Lightbox.svelte';
+  import Menu from '#lib/components/Menu.svelte';
   import MessageMenu from '#lib/components/MessageMenu.svelte';
   import MessagePhotos from '#lib/components/MessagePhotos.svelte';
   import PhotoPicker from '#lib/components/PhotoPicker.svelte';
   import QuoteText from '#lib/components/QuoteText.svelte';
   import SaveDialog from '#lib/components/SaveDialog.svelte';
+  import SearchDialog from '#lib/components/SearchDialog.svelte';
   import {
     MAX_MESSAGE_LENGTH,
+    MAX_MESSAGE_PAGE,
     MAX_PHOTOS_PER_MESSAGE,
     type LibraryPhoto,
     type Message,
-    type Quote,
     type ReactionEmoji,
+    type SharedPhoto,
   } from '#lib/contracts.ts';
   import { notifications } from '#lib/notifications.svelte.ts';
   import { keepable, keepPhoto } from '#lib/keep.ts';
@@ -42,12 +45,17 @@ chat, so nothing carries over from one to the next.
   let messages = $state<Message[]>([]);
   let hasMore = $state(false);
   let loaded = $state(false);
+  /** Loaded, and scrolled to the end. */
+  let settled = $state(false);
   let error = $state('');
-  let draft = $state('');
+  const draft = $derived(chat.drafts.get(id));
   let attached = $state<LibraryPhoto[]>([]);
   let picking = $state(false);
   let sending = $state(false);
   let showGroup = $state(false);
+  let searching = $state(false);
+  let showPhotos = $state(false);
+  let options = $state.raw<DOMRect | null>(null);
   let saving = $state.raw<Message | null>(null);
   let allowSave = $state(true);
   let viewing = $state.raw<{ message: Message; index: number } | null>(null);
@@ -153,6 +161,7 @@ chat, so nothing carries over from one to the next.
       loaded = true;
       error = '';
       if (follow) await scrollToEnd();
+      settled = true;
       markRead();
     } catch (cause) {
       error = errorText(cause);
@@ -179,10 +188,10 @@ chat, so nothing carries over from one to the next.
     if (follow) await scrollToEnd();
   }
 
-  async function loadOlder() {
+  async function loadOlder(limit?: number) {
     const height = list.scrollHeight;
     try {
-      const result = await api.messages(id, messages[0]?.seq);
+      const result = await api.messages(id, messages[0]?.seq, limit);
       hasMore = result.hasMore;
       merge(result.messages);
       await tick();
@@ -259,18 +268,39 @@ chat, so nothing carries over from one to the next.
     ];
   };
 
-  /** Shows the message a reply is about, loading older ones if needed. */
-  async function jumpTo(quote: Quote) {
+  /** Shows a message from a reply, a search or the photos, loading older ones if needed. */
+  async function jumpTo(target: { id: string }) {
     error = '';
-    while (!messages.some(({ id }) => id === quote.id) && hasMore && !error) await loadOlder();
+    while (!messages.some(({ id }) => id === target.id) && hasMore && !error)
+      await loadOlder(MAX_MESSAGE_PAGE);
     await tick();
-    const node = document.getElementById(`message-${quote.id}`);
+    const node = document.getElementById(`message-${target.id}`);
     if (!node) return;
     node.scrollIntoView({ block: 'center' });
     found = null;
     await tick();
-    found = quote.id;
+    found = target.id;
   }
+
+  // Picked in the search of all chats. Waits until this chat has scrolled to its end by itself.
+  $effect(() => {
+    if (!settled || chat.target?.conversationId !== id) return;
+    const { target } = chat;
+    chat.target = null;
+    void jumpTo(target);
+  });
+
+  /** Such as "December 2026". */
+  const month = ({ sentAt }: SharedPhoto) =>
+    new Date(sentAt).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+
+  const chatActions: ComponentProps<typeof Menu>['actions'] = $derived([
+    { label: 'Search', icon: 'search', run: () => (searching = true) },
+    { label: 'Photos and videos', icon: 'photo', run: () => (showPhotos = true) },
+    conversation?.muted
+      ? { label: 'Unmute', icon: 'bell', run: toggleMuted }
+      : { label: 'Mute', icon: 'bell-off', run: toggleMuted },
+  ]);
 
   /** Says whose photo it is when the sender shared one that is not theirs. */
   function ownerNote(message: Message): string {
@@ -309,7 +339,7 @@ chat, so nothing carries over from one to the next.
       merge([await api.send(id, { clientId, body, assetIds, allowSave, replyTo })]);
       answeringId = null;
       clientId = newId();
-      draft = '';
+      chat.drafts.set(id, '');
       attached = [];
       if (assetIds.length) void chat.refreshOutbox().catch(() => {});
       await scrollToEnd();
@@ -385,28 +415,35 @@ chat, so nothing carries over from one to the next.
     {#if isGroup}
       <Avatar group name={title} size={36} />
       <h1>{title}</h1>
-      <button class="button quiet people" onclick={() => (showGroup = true)}>
-        {conversation?.members.length}
-        {conversation?.members.length === 1 ? 'person' : 'people'}
-      </button>
     {:else if others[0]}
       <Avatar immichUserId={others[0].immichUserId} name={others[0].name} size={36} />
       <h1>{title}</h1>
     {/if}
     {#if conversation}
+      {#if conversation.muted}
+        <span class="muted silent" role="img" aria-label="Muted">
+          <Icon name="bell-off" size={16} />
+        </span>
+      {/if}
+      {#if isGroup}
+        <button class="button quiet people" onclick={() => (showGroup = true)}>
+          {conversation.members.length}
+          {conversation.members.length === 1 ? 'person' : 'people'}
+        </button>
+      {/if}
       <button
-        class={['icon-button', { mute: !isGroup }]}
-        aria-label="Mute this chat"
-        aria-pressed={conversation.muted}
-        onclick={toggleMuted}
+        class="icon-button more"
+        aria-label="Chat options"
+        aria-haspopup="dialog"
+        onclick={(event) => (options = event.currentTarget.getBoundingClientRect())}
       >
-        <Icon name={conversation.muted ? 'bell-off' : 'bell'} />
+        <Icon name="more" />
       </button>
     {/if}
   </header>
 
   <div class="messages" bind:this={list} {@attach stayAtEnd}>
-    {#if hasMore}<button class="button quiet older" onclick={loadOlder}>
+    {#if hasMore}<button class="button quiet older" onclick={() => loadOlder()}>
         Earlier messages
       </button>{/if}
     {#if loaded && messages.length === 0}
@@ -587,7 +624,7 @@ chat, so nothing carries over from one to the next.
         aria-label="Message"
         placeholder="Message"
         maxlength={MAX_MESSAGE_LENGTH}
-        bind:value={draft}
+        bind:value={() => draft, (text) => chat.drafts.set(id, text)}
         bind:this={composer}
         onkeydown={(event) => {
           if (event.key === 'Escape') answeringId = null;
@@ -619,8 +656,9 @@ chat, so nothing carries over from one to the next.
 {/if}
 {#if viewing && viewing.message.photoCount > viewing.message.photos.length}
   <Gallery
-    messageId={viewing.message.id}
-    count={viewing.message.photoCount}
+    title="{viewing.message.photoCount} items"
+    total={viewing.message.photoCount}
+    load={(after?: number) => api.messagePhotos(viewing!.message.id, after)}
     keepLabel={keepLabel(viewing.message)}
     keep={(photo) => keepPhoto(viewing!.message, photo, chat.me.id)}
     onsave={() => (saving = viewing!.message)}
@@ -635,6 +673,37 @@ chat, so nothing carries over from one to the next.
   />
 {/if}
 
+{#if options}
+  <Menu
+    label="Chat options"
+    near={options}
+    actions={chatActions}
+    onclose={() => (options = null)}
+  />
+{/if}
+{#if searching && conversation}
+  <SearchDialog
+    within={conversation}
+    onpick={(message) => {
+      searching = false;
+      void jumpTo(message);
+    }}
+    onclose={() => (searching = false)}
+  />
+{/if}
+{#if showPhotos}
+  <Gallery
+    title="Photos and videos"
+    load={(after?: string) => api.sharedPhotos(id, after)}
+    group={month}
+    keep={(photo) => keepPhoto(photo, photo, chat.me.id)}
+    onshow={(photo) => {
+      showPhotos = false;
+      void jumpTo({ id: photo.messageId });
+    }}
+    onclose={() => (showPhotos = false)}
+  />
+{/if}
 {#if saving}
   <SaveDialog
     load={() => keepablePhotos(saving!)}
@@ -718,11 +787,16 @@ chat, so nothing carries over from one to the next.
     font-size: 0.8rem;
     font-weight: 600;
   }
-  .people,
-  .mute {
-    margin-inline-start: auto;
+  .people {
     flex: none;
     font-size: 0.9rem;
+  }
+  h1 {
+    flex: 1;
+  }
+  .silent {
+    flex: none;
+    display: grid;
   }
   .allow {
     display: flex;

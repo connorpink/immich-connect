@@ -112,6 +112,49 @@ const mutations: Mutation[] = [
     tests: 'replies',
   },
   {
+    name: 'searching finds messages of other chats',
+    file: `${S}/messages.ts`,
+    find: `.on('me.user_id', '=', viewer.userId)`,
+    replace: '',
+    tests: 'search',
+  },
+  {
+    name: 'new members find old messages',
+    file: `${S}/messages.ts`,
+    find: `.onRef('me.joined_seq', '<', 'messages.seq')`,
+    replace: '',
+    tests: 'search',
+  },
+  {
+    name: 'searching finds text that has a special meaning in patterns',
+    file: `${S}/messages.ts`,
+    find: `word.replace(/[\\\\%_]/g, '\\\\$&')`,
+    replace: 'word',
+    tests: 'search',
+  },
+  {
+    name: 'the photos of a chat include those from before someone joined',
+    file: `${S}/messages.ts`,
+    find: `.where('messages.seq', '>', joinedSeq)`,
+    replace: '',
+    tests: 'search',
+  },
+  {
+    name: 'anyone may sign out any device',
+    file: `${S}/identity.ts`,
+    find: `.where('id', '=', sessionId)
+    .where('user_id', '=', viewer.userId)`,
+    replace: `.where('id', '=', sessionId)`,
+    tests: 'devices',
+  },
+  {
+    name: 'a signed-out device keeps its live connection',
+    file: `${S}/identity.ts`,
+    find: `if (numUpdatedRows === 0n) return false;`,
+    replace: '',
+    tests: 'resilience',
+  },
+  {
     name: 'photos of others can be shared',
     file: `${S}/media.ts`,
     find: `[sender, other].find((person) => person?.immichUserId === asset?.ownerId)`,
@@ -258,6 +301,8 @@ async function check(mutation: Mutation | null, tests: string): Promise<string |
       immichUrl: process.env.IMMICH_URL!,
       databaseUrl: database.url,
       cwd: copy,
+      // As in dev/compose.yml: tests register devices, but nothing is sent to a real service.
+      env: { PUSH_HOSTS: 'push.invalid' },
     });
     const files = tests.split(' ').map((name) => `tests/integration/${name}.test.ts`);
     const result = await run(
@@ -298,7 +343,7 @@ process.on('exit', () => {
 });
 
 // These wait for real recheck intervals, so they start first.
-const SLOW = ['photos', 'revocation', 'push'];
+const SLOW = ['photos', 'revocation', 'push', 'resilience'];
 const isSlow = (tests: string) => SLOW.some((name) => tests.includes(name));
 
 // First the unchanged app, because a test that always fails would seem to notice everything.

@@ -7,8 +7,11 @@ import {
   type MessagePhoto,
   type Quote,
   type ReactionEmoji,
+  type SearchRequest,
   type SendMessageRequest,
+  type SharedPhoto,
 } from '#lib/contracts.ts';
+import { searchWords } from '#lib/search.ts';
 import type { Db } from './db/index.ts';
 import type { Database } from './db/schema.ts';
 import { AppError, notFound } from './errors.ts';
@@ -265,6 +268,7 @@ export async function listMessages(
   viewer: Viewer,
   conversationId: string,
   beforeSeq?: number,
+  limit = PAGE_SIZE,
 ) {
   const { joined_seq } = await requireMember(db, viewer, conversationId);
   const rows = await db
@@ -274,10 +278,91 @@ export async function listMessages(
     .where('seq', '>', joined_seq)
     .$if(beforeSeq !== undefined, (query) => query.where('seq', '<', beforeSeq!))
     .orderBy('seq', 'desc')
+    .limit(limit + 1)
+    .execute();
+  const ids = rows.slice(0, limit).map((row) => row.id);
+  return { messages: await loadMessages(db, viewer, ids), hasMore: rows.length > limit };
+}
+
+/**
+ * The latest messages that contain all words, oldest first. Searches one chat or all of them, but
+ * only what this viewer could also read there: not what is older than their membership.
+ */
+export async function searchMessages(
+  db: Db,
+  viewer: Viewer,
+  { query, conversationId, before }: SearchRequest,
+) {
+  if (conversationId) await requireMember(db, viewer, conversationId);
+  let matching = db
+    .selectFrom('messages')
+    .innerJoin('conversation_members as me', (join) =>
+      join
+        .onRef('me.conversation_id', '=', 'messages.conversation_id')
+        .on('me.user_id', '=', viewer.userId)
+        .onRef('me.joined_seq', '<', 'messages.seq'),
+    )
+    .select('messages.id')
+    .where('messages.deleted_at', 'is', null)
+    .where('messages.notice', 'is', null);
+  if (conversationId) matching = matching.where('messages.conversation_id', '=', conversationId);
+  if (before) matching = matching.where('messages.seq', '<', before);
+  // These characters mean something else in a pattern.
+  for (const word of searchWords(query))
+    matching = matching.where('body', 'ilike', `%${word.replace(/[\\%_]/g, '\\$&')}%`);
+  const rows = await matching
+    .orderBy('messages.seq', 'desc')
     .limit(PAGE_SIZE + 1)
     .execute();
   const ids = rows.slice(0, PAGE_SIZE).map((row) => row.id);
   return { messages: await loadMessages(db, viewer, ids), hasMore: rows.length > PAGE_SIZE };
+}
+
+/**
+ * Everything shared in a chat: the latest message first, and its photos in the order they were
+ * picked. `after` is the `next` of the page before.
+ */
+export async function listSharedPhotos(
+  db: Db,
+  viewer: Viewer,
+  conversationId: string,
+  after?: string,
+): Promise<{ photos: SharedPhoto[]; next: string | null }> {
+  const { joined_seq: joinedSeq } = await requireMember(db, viewer, conversationId);
+  const [seq, position] = after?.split('.').map(Number) ?? [];
+  const rows = await db
+    .selectFrom('message_assets as photo')
+    .innerJoin('messages', 'messages.id', 'photo.message_id')
+    .selectAll('photo')
+    .select(['messages.seq', 'messages.sender_id', 'messages.allow_save', 'messages.created_at'])
+    .where('messages.conversation_id', '=', conversationId)
+    .where('messages.seq', '>', joinedSeq)
+    .where('messages.deleted_at', 'is', null)
+    .where('photo.removed_at', 'is', null)
+    .$if(seq !== undefined, (query) =>
+      query.where((eb) =>
+        eb.or([
+          eb('messages.seq', '<', seq!),
+          eb.and([eb('messages.seq', '=', seq!), eb('photo.position', '>', position!)]),
+        ]),
+      ),
+    )
+    .orderBy('messages.seq', 'desc')
+    .orderBy('photo.position')
+    .limit(GALLERY_PAGE_SIZE + 1)
+    .execute();
+  const page = rows.slice(0, GALLERY_PAGE_SIZE);
+  const last = page.at(-1);
+  return {
+    photos: page.map((row) => ({
+      ...toMessagePhoto(row),
+      messageId: row.message_id,
+      senderId: row.sender_id,
+      canSave: row.allow_save,
+      sentAt: row.created_at.toISOString(),
+    })),
+    next: last && rows.length > GALLERY_PAGE_SIZE ? `${last.seq}.${last.position}` : null,
+  };
 }
 
 /**

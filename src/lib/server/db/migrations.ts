@@ -143,4 +143,9 @@ export const migrations: Record<string, Migration> = {
       for (const statement of statements) await sql.raw(statement).execute(db);
     },
   },
+  '0006_devices': {
+    async up(db) {
+      await sql`alter table sessions add column device text`.execute(db);
+    },
+  },
 };

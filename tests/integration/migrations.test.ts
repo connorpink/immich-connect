@@ -19,6 +19,10 @@ it('upgrades a database that has data in it', async () => {
       insert into messages (id, conversation_id, sender_id, client_id, body)
         select gen_random_uuid(), chat.id, person.id, gen_random_uuid(), 'old' from chat, person
     `.execute(db);
+    await sql`
+      insert into sessions (id, token_hash, user_id, immich_token, expires_at)
+        select gen_random_uuid(), 'hash', id, 'token', now() from users
+    `.execute(db);
     expect((await migrator.migrateToLatest()).error).toBeUndefined();
     const { rows } = await sql`
       select body, notice, allow_save, reply_to, muted, joined_seq, last_read_seq, kind, title
@@ -39,6 +43,7 @@ it('upgrades a database that has data in it', async () => {
         title: null,
       },
     ]);
+    expect((await sql`select device from sessions`.execute(db)).rows).toEqual([{ device: null }]);
   } finally {
     await db.destroy();
     await database.drop();

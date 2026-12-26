@@ -12,7 +12,11 @@ export function keepable(message: Message, me: string): { copies: number; own: n
 }
 
 /** The same for a single photo. Null when the sender did not allow saving. */
-export function keepPhoto(message: Message, photo: MessagePhoto, me: string) {
+export function keepPhoto(
+  message: Pick<Message, 'senderId' | 'canSave'>,
+  photo: MessagePhoto,
+  me: string,
+) {
   if (photo.ownerId === me) return 'own' as const;
   const sentByMe = message.senderId === me;
   return sentByMe || (message.canSave && photo.ownerId === message.senderId) ? 'copy' : null;

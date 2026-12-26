@@ -35,11 +35,13 @@ Connect checks the version while running. With an unsupported one, login and pho
 - Talk about photos a partner shares with you, or from a shared album, by sending them back to their owner without making a copy
 - Share up to 500 of your own photos or videos per message, and unsend them
 - Reply to a message, and react to it
+- Search your chats, and see everything shared in one of them in a single grid
+- See where you are signed in, and sign out a device you lost
 - View photos full screen: swipe, pinch to zoom, and see full resolution if the sender allows saving
 - Install it on a phone like an app, with notifications and an unread count on its icon
 - Save photos others shared to your own Immich library or album, if the sender allows it, and add photos you sent to an album
 
-Not there yet: friend requests, and a gallery of everything shared in a chat.
+Not there yet: friend requests.
 
 Connect is **not** end-to-end encrypted. Whoever runs the server can read messages.
 
@@ -142,15 +144,19 @@ Open Connect in the browser and add it to the home screen:
 - **iPhone:** in Safari, tap Share, then "Add to Home Screen".
 - **Android:** in Chrome, tap Install in the chat list, or "Add to Home screen" in the menu.
 
-This needs HTTPS. Without a connection, the app opens but shows no chats: messages and photos are never stored on the device.
+This needs HTTPS. Without a connection, the app opens but shows no chats: messages and photos are never stored on the device. Only text you typed but did not send is kept there, until you log out.
 
 ### Messages and photos
 
 Hold a message to react, reply, save its photos or unsend it. Pull it to the right to reply at once. On a computer, use the three dots next to it. In an open photo, pinch or double tap to zoom, tap to hide the buttons, and pull down to close.
 
+The magnifying glass above the chat list searches all chats. The three dots at the top of a chat search only that one, and show all its photos and videos.
+
+The button next to your name lists the devices you are signed in on. Signing one out there also ends its notifications.
+
 ### Notifications
 
-Tap the bell below the chat list, once on each device. On an iPhone this needs iOS 16.4 or newer, and works only after adding Connect to the home screen. To silence one chat, open it and tap its bell.
+Tap the bell below the chat list, once on each device. On an iPhone this needs iOS 16.4 or newer, and works only after adding Connect to the home screen. To silence one chat, open it, tap the three dots at the top and choose Mute.
 
 A notification says who wrote, or in which group, and nothing else. It travels through the push service of the browser's maker: Apple, Google, Mozilla or Microsoft. They cannot read it, but can see that your server sent something to that device, and when. Connect contacts them only for devices that turned this on, and needs internet access for it.
 

@@ -16,7 +16,9 @@ not by the browser, which would enlarge the buttons too and stay zoomed afterwar
     photos,
     start,
     total = photos.length,
+    counted = true,
     keep = () => null,
+    onshow,
     onnearend,
     onclose,
   }: {
@@ -24,7 +26,11 @@ not by the browser, which would enlarge the buttons too and stay zoomed afterwar
     start: number;
     /** More than `photos.length` while the rest is still being loaded. */
     total?: number;
+    /** Off while `total` is only a guess. */
+    counted?: boolean;
     keep?: (photo: MessagePhoto) => Keep;
+    /** Offers to show the message with this photo. */
+    onshow?: (photo: MessagePhoto) => void;
     onnearend?: () => void;
     onclose: () => void;
   } = $props();
@@ -324,7 +330,7 @@ not by the browser, which would enlarge the buttons too and stay zoomed afterwar
   </div>
 
   <div class={['controls', { hidden: !controls }]}>
-    {#if total > 1}<p class="count">{index + 1} / {total}</p>{/if}
+    {#if total > 1}<p class="count">{index + 1}{counted ? ` / ${total}` : ''}</p>{/if}
     <button class="icon-button close" aria-label="Close" onclick={() => dialog.close()}>
       <Icon name="close" />
     </button>
@@ -335,6 +341,11 @@ not by the browser, which would enlarge the buttons too and stay zoomed afterwar
         onclick={() => (saving = { id: photo.id, keep: offered })}
       >
         <Icon name={offered === 'own' ? 'album' : 'save'} />
+      </button>
+    {/if}
+    {#if onshow}
+      <button class="icon-button show" aria-label="Show in chat" onclick={() => onshow(photo)}>
+        <Icon name="chat" />
       </button>
     {/if}
     {#if photos[index - 1]}
@@ -425,6 +436,13 @@ not by the browser, which would enlarge the buttons too and stay zoomed afterwar
   .save {
     top: calc(12px + env(safe-area-inset-top, 0px));
     right: 68px;
+  }
+  .show {
+    top: calc(12px + env(safe-area-inset-top, 0px));
+    right: 68px;
+  }
+  .save ~ .show {
+    right: 124px;
   }
   .previous,
   .next {

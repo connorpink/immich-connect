@@ -3,14 +3,18 @@
 Login with an Immich password or through its OIDC provider, whichever is turned on.
 -->
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { api, errorText } from '#lib/api.ts';
+  import { forgetDrafts } from '#lib/drafts.svelte.ts';
 
   let { data } = $props();
   let email = $state('');
   let password = $state('');
   let error = $state('');
   let busy = $state(false);
+
+  onMount(forgetDrafts);
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();

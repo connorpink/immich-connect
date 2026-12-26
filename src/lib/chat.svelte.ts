@@ -1,6 +1,7 @@
 import { goto } from '$app/navigation';
 import { api } from './api.ts';
-import { LiveEvent, type Conversation, type Me, type Outbox } from './contracts.ts';
+import { Drafts } from './drafts.svelte.ts';
+import { LiveEvent, type Conversation, type Me, type Message, type Outbox } from './contracts.ts';
 
 type Listener = (event: LiveEvent) => void;
 
@@ -16,6 +17,9 @@ export class Chat {
   /** Photos collected in the Immich app. */
   outbox = $state.raw<Outbox | null>(null);
   online = $state(true);
+  readonly drafts = new Drafts();
+  /** A message to show once its chat is open. That chat takes it from here. */
+  target = $state.raw<Pick<Message, 'id' | 'conversationId'> | null>(null);
   // Not shown anywhere, so it does not need to be reactive.
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
   private readonly listeners = new Set<Listener>();
@@ -111,6 +115,7 @@ export class Chat {
       void this.refreshOutbox().catch(() => {});
     };
     open();
+    this.drafts.load();
     void this.refreshOutbox().catch(() => {});
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('online', open);

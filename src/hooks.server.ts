@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Handle, HandleServerError, ServerInit } from '@sveltejs/kit/hooks';
 import { getConfig } from '#lib/server/config.ts';
 import { getDb, migrate } from '#lib/server/db/index.ts';
+import { describeDevice } from '#lib/server/device.ts';
 import { AppError } from '#lib/server/errors.ts';
 import { startEvents } from '#lib/server/events.ts';
 import { clearSessionCookie, errorResponse, sessionCookie } from '#lib/server/http.ts';
@@ -43,7 +44,11 @@ export const handle: Handle = async ({ event, resolve }) => {
     if (isCrossSite(event.request)) throw new AppError('forbidden', 'Cross-site request blocked');
     const cookie = event.cookies.get(sessionCookie());
     if (cookie && !event.url.pathname.startsWith('/health')) {
-      event.locals.viewer = await authenticate(getDb(), cookie);
+      event.locals.viewer = await authenticate(
+        getDb(),
+        cookie,
+        describeDevice(event.request.headers.get('user-agent')),
+      );
       if (!event.locals.viewer) clearSessionCookie(event);
     }
     response = await resolve(event);

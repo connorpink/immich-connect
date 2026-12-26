@@ -8,12 +8,14 @@ The frame of all signed-in pages: the chat list and the live connection.
   import { goto } from '$app/navigation';
   import { api, errorText } from '#lib/api.ts';
   import { Chat } from '#lib/chat.svelte.ts';
+  import Devices from '#lib/components/Devices.svelte';
   import Avatar from '#lib/components/Avatar.svelte';
   import Icon from '#lib/components/Icon.svelte';
   import InstallHint from '#lib/components/InstallHint.svelte';
   import NotificationHint from '#lib/components/NotificationHint.svelte';
   import PeoplePicker from '#lib/components/PeoplePicker.svelte';
-  import type { Conversation } from '#lib/contracts.ts';
+  import SearchDialog from '#lib/components/SearchDialog.svelte';
+  import type { Conversation, Message } from '#lib/contracts.ts';
   import { dayLabel, noticeText, timeOfDay } from '#lib/format.ts';
   import { notifications } from '#lib/notifications.svelte.ts';
   import { followKeyboard, holdPageStill } from '#lib/viewport.ts';
@@ -22,6 +24,8 @@ The frame of all signed-in pages: the chat list and the live connection.
   const chat = new Chat(untrack(() => data.me));
   setContext('chat', chat);
   let picking = $state(false);
+  let searching = $state(false);
+  let showDevices = $state(false);
   const unread = $derived(chat.conversations.reduce((sum, c) => sum + c.unreadCount, 0));
 
   $effect(() => chat.connect());
@@ -76,6 +80,16 @@ The frame of all signed-in pages: the chat list and the live connection.
     return `${you}${lastMessage.photos[0]?.kind === 'video' ? 'Video' : 'Photo'}`;
   }
 
+  /** Unsent text, except in the chat that is open and shows it already. */
+  const draftOf = ({ id }: Conversation) =>
+    page.params.id === id ? '' : chat.drafts.get(id).trim();
+
+  async function openResult({ id, conversationId }: Message) {
+    searching = false;
+    chat.target = { id, conversationId };
+    if (page.params.id !== conversationId) await goto(`/c/${conversationId}`);
+  }
+
   function when({ lastMessage }: Conversation): string {
     if (!lastMessage) return '';
     const day = dayLabel(lastMessage.createdAt);
@@ -97,6 +111,13 @@ The frame of all signed-in pages: the chat list and the live connection.
   <section class="list" role={page.params.id ? 'complementary' : 'main'}>
     <header>
       <h1>Chats</h1>
+      <button
+        class="icon-button search"
+        aria-label="Search all chats"
+        onclick={() => (searching = true)}
+      >
+        <Icon name="search" />
+      </button>
       <button class="icon-button" aria-label="New chat" onclick={() => (picking = true)}>
         <Icon name="plus" />
       </button>
@@ -127,7 +148,11 @@ The frame of all signed-in pages: the chat list and the live connection.
             </span>
             <span class="row">
               <span class={['preview', { unread: conversation.unreadCount }]}>
-                {summary(conversation)}
+                {#if draftOf(conversation)}
+                  <span class="draft">Draft:</span> {draftOf(conversation)}
+                {:else}
+                  {summary(conversation)}
+                {/if}
               </span>
               {#if conversation.muted}
                 <span class="muted" role="img" aria-label="Muted">
@@ -170,6 +195,13 @@ The frame of all signed-in pages: the chat list and the live connection.
           <Icon name={notifications.state === 'on' ? 'bell' : 'bell-off'} />
         </button>
       {/if}
+      <button
+        class="icon-button"
+        aria-label="Signed-in devices"
+        onclick={() => (showDevices = true)}
+      >
+        <Icon name="devices" />
+      </button>
       <button class="icon-button" aria-label="Log out" onclick={logout}>
         <Icon name="logout" />
       </button>
@@ -179,6 +211,8 @@ The frame of all signed-in pages: the chat list and the live connection.
 </div>
 
 {#if picking}<PeoplePicker onclose={() => (picking = false)} />{/if}
+{#if searching}<SearchDialog onpick={openResult} onclose={() => (searching = false)} />{/if}
+{#if showDevices}<Devices onclose={() => (showDevices = false)} />{/if}
 
 <style>
   /* Only the lists inside scroll, never the page. */
@@ -277,6 +311,12 @@ The frame of all signed-in pages: the chat list and the live connection.
     white-space: nowrap;
     font-size: 0.92rem;
     color: var(--muted);
+  }
+  .search {
+    margin-inline-start: auto;
+  }
+  .draft {
+    color: var(--danger);
   }
   .unread {
     color: var(--text);

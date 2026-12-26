@@ -82,6 +82,23 @@ it('hides an unsent photo at once and deletes its link at the next login', async
   await expect.poll(exists).toBe(false);
 });
 
+it('signs out a lost device even when Immich does not', { timeout: 40_000 }, async () => {
+  const lost = connect.client();
+  await lost.post('/auth/login', { email: ann.email, password });
+  const stop = AbortSignal.timeout(35_000);
+  const events = await lost.request('/api/v1/events', { signal: stop });
+  const reader = events.body!.pipeThrough(new TextDecoderStream()).getReader();
+  const device = (await lost.json('/sessions')).devices[0];
+  proxy.fault = only('POST', /auth\/logout/, answer(500));
+  expect(await ann.client.code('DELETE', `/sessions/${device.id}`)).toBe(204);
+  expect(await lost.status('/me')).toBe(401);
+  // Its Immich session still works, so only Connect itself can end the live connection.
+  let received = '';
+  for (let part = await reader.read(); !part.done; part = await reader.read())
+    received += part.value;
+  expect(received).toContain('event: signed-out');
+});
+
 it('saves nothing when a copy breaks off halfway', async () => {
   const message = await send(ann, chat, { assetIds: [ann.photos[0]!], allowSave: true });
   const path = `/media/${message.photos[0].id}/save`;
@@ -124,6 +141,7 @@ it('never relays anything but pictures and videos', async () => {
 
 it('keeps secrets and private content out of the log', async () => {
   await send(ann, chat, { body: 'a very private sentence', assetIds: [ann.photos[0]!] });
+  await ann.client.post('/search', { query: 'a very private sentence' });
   const logs = connect.logs();
   expect(logs).toContain('"message":"request"');
   for (const secret of [

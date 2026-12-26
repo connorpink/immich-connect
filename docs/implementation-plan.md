@@ -16,7 +16,7 @@
 | 10  | Phones                            | Installs on Android and iOS; the phone tests pass in both engines                                                       | Done  |
 | 11  | Notifications                     | They reach only members who have not read the message, reveal no text, and end with the login                           | Done  |
 | 13  | Replies, reactions and the viewer | Unsent and older messages stay hidden inside replies; zooming enlarges only the photo, in both engines                  | Done  |
-| 12  | Galleries                         |                                                                                                                         | Later |
+| 12  | Finding things again              | Search and the photos of a chat show only what someone may read there; a device can be signed out from another          | Done  |
 
 ## Before the first deployment
 

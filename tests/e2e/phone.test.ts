@@ -47,10 +47,32 @@ test('every screen fits', async ({ browser }) => {
   const { page, problems } = await signIn(browser, ann.email, 'password');
   await expect(page.getByRole('link', { name: new RegExp(ben.name) })).toBeVisible();
   await expectFits(page, 'list');
+  await page.getByRole('button', { name: 'Signed-in devices' }).click();
+  await expect(page.getByText('This device')).toBeVisible();
+  await expectFits(page, 'devices');
+  expect((await new AxeBuilder({ page }).analyze()).violations, 'devices').toEqual([]);
+  await page.getByRole('button', { name: 'Close' }).click();
   await page.getByRole('link', { name: new RegExp(ben.name) }).click();
   await expect(newest(page)).toBeInViewport();
   await expectFits(page, 'chat');
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+
+  for (const [option, dialog] of [
+    ['Search', `Search ${ben.name}`],
+    ['Photos and videos', 'Photos and videos'],
+  ] as const) {
+    await page.getByRole('button', { name: 'Chat options' }).click();
+    await expectFits(page, 'chat options');
+    await page.getByRole('button', { name: option, exact: true }).click();
+    await expect(page.getByRole('dialog', { name: dialog })).toBeVisible();
+    if (option === 'Search') {
+      await page.getByRole('searchbox').fill('three');
+      await expect(page.getByRole('dialog').locator('mark')).toHaveText('Three');
+    } else await expect(page.getByRole('dialog').locator('img')).toHaveCount(3);
+    await expectFits(page, option);
+    expect((await new AxeBuilder({ page }).analyze()).violations, option).toEqual([]);
+    await page.getByRole('button', { name: 'Close' }).click();
+  }
 
   await page.getByRole('button', { name: 'Add photos' }).click();
   for (const name of ['Photos', 'People', 'Albums', 'From Immich']) {
@@ -756,21 +778,23 @@ test('a notification opens its chat, and goes away once read', async ({ browser,
   );
   await devtools.send('ServiceWorker.enable');
   const registrationId = await registered;
-  const deliver = (title: string) =>
-    devtools.send('ServiceWorker.deliverPushMessage', {
-      origin: new URL(page.url()).origin,
-      registrationId,
-      data: JSON.stringify({ title, conversationId: chatId, unread: 2 }),
-    });
   const shown = () =>
     page.evaluate(async () =>
       (await (await navigator.serviceWorker.ready).getNotifications()).map(({ title }) => title),
     );
+  /** Again if needed: on a busy computer, Chrome sometimes drops a message from its own tools. */
+  const deliver = (title: string) =>
+    expect(async () => {
+      await devtools.send('ServiceWorker.deliverPushMessage', {
+        origin: new URL(page.url()).origin,
+        registrationId,
+        data: JSON.stringify({ title, conversationId: chatId, unread: 2 }),
+      });
+      // One per chat, not a pile.
+      await expect.poll(shown, { timeout: 1500 }).toEqual([title]);
+    }).toPass({ timeout: 15_000 });
   await deliver('New message from Ann');
-  await expect.poll(shown).toEqual(['New message from Ann']);
-  // One per chat, not a pile.
   await deliver('New message from Ann again');
-  await expect.poll(shown).toEqual(['New message from Ann again']);
 
   const [worker] = page.context().serviceWorkers();
   await worker!.evaluate(async () => {
@@ -787,7 +811,6 @@ test('a notification opens its chat, and goes away once read', async ({ browser,
   await expect.poll(shown).toEqual([]);
 
   await deliver('New message from Ann');
-  await expect.poll(shown).toHaveLength(1);
   await send(ann, chatId, { body: 'Read at once' });
   await expect(page.getByRole('article').getByText('Read at once')).toBeVisible();
   await expect.poll(shown).toEqual([]);
@@ -803,18 +826,23 @@ test('a chat can be muted', async ({ browser }) => {
   const { page, problems } = await signIn(browser, me.email, 'password');
   const link = page.getByRole('link', { name: new RegExp(other.name) });
   await link.click();
-  const mute = page.getByRole('button', { name: 'Mute this chat' });
-  await expect(mute).toHaveAttribute('aria-pressed', 'false');
-  await mute.tap();
-  await expect(mute).toHaveAttribute('aria-pressed', 'true');
+  const muted = page.getByRole('main').getByRole('img', { name: 'Muted' });
+  const pick = async (option: string) => {
+    await page.getByRole('button', { name: 'Chat options' }).tap();
+    const menu = page.getByRole('dialog', { name: 'Chat options' });
+    await menu.getByRole('button', { name: option }).tap();
+  };
+  await pick('Mute');
+  await expect(muted).toBeVisible();
+  await expectFits(page, 'muted chat');
   await page.getByRole('link', { name: 'Back to chats' }).click();
   await expect(link.getByRole('img', { name: 'Muted' })).toBeVisible();
   await expectFits(page, 'list');
   await page.reload();
   await link.click();
-  await expect(mute).toHaveAttribute('aria-pressed', 'true');
-  await mute.tap();
-  await expect(mute).toHaveAttribute('aria-pressed', 'false');
+  await expect(muted).toBeVisible();
+  await pick('Unmute');
+  await expect(muted).toBeHidden();
   expect(problems).toEqual([]);
   await Promise.all([me.remove(), other.remove()]);
 });

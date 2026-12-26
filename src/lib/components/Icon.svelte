@@ -22,6 +22,9 @@ One of the icons drawn in this file. Always decorative: the button around it car
     more: 'M5 12h.01M12 12h.01M19 12h.01',
     reply: 'M10 6l-6 6 6 6M4 12h9a7 7 0 0 1 7 7',
     copy: 'M9 9h11v11H9zM15 9V4H4v11h5',
+    search: 'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5L20 20',
+    devices: 'M3 5h13v4M3 5v10h8M7 19h4M14 11h7v9h-7z',
+    chat: 'M4 5h16v11H11l-4 4v-4H4z',
     album: 'M4 8h16v12H4zM7 4h10M12 11v6M9 14h6',
   };
   export type IconName = keyof typeof paths;

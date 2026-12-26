@@ -36,6 +36,8 @@ export const routes: Route[] = [
   }),
   route('post', '/auth/logout', 'Log out of Connect and end its Immich session', { ok: 204 }),
   route('get', '/me', 'The logged-in user', { response: c.Me }),
+  route('get', '/sessions', 'Where I am logged in', { response: c.DeviceList }),
+  route('delete', '/sessions/{id}', 'Log out one of my devices', { ok: 204 }),
   route('get', '/people', 'Immich users this user may see', { response: c.PeopleList }),
   route('get', '/people/{id}/avatar', 'Profile picture', { response: 'file' }),
   route('get', '/conversations', 'My conversations', { response: c.ConversationList }),
@@ -59,14 +61,27 @@ export const routes: Route[] = [
     'Leave a group, or remove someone from a group I run',
     { ok: 204 },
   ),
-  route('get', '/conversations/{id}/messages', 'Messages, oldest first, 50 per page', {
-    query: ['before'],
-    response: c.MessagePage,
-  }),
+  route(
+    'get',
+    '/conversations/{id}/messages',
+    'Messages, oldest first, 50 per page unless a limit is given',
+    {
+      query: ['before', 'limit'],
+      response: c.MessagePage,
+    },
+  ),
   route('post', '/conversations/{id}/messages', 'Send a message', {
     body: c.SendMessageRequest,
     response: c.Message,
     ok: 201,
+  }),
+  route('get', '/conversations/{id}/photos', 'Everything shared in a chat, latest message first', {
+    query: ['after'],
+    response: c.SharedPhotoPage,
+  }),
+  route('post', '/search', 'Find messages by their text, 50 per page', {
+    body: c.SearchRequest,
+    response: c.MessagePage,
   }),
   route('post', '/conversations/{id}/read', 'Mark messages as read', {
     body: c.MarkReadRequest,

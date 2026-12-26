@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
+import type { Device } from '#lib/contracts.ts';
 import { getConfig } from './config.ts';
 import { open, randomToken, seal, sha256 } from './crypto.ts';
 import type { Db } from './db/index.ts';
+import { notFound } from './errors.ts';
 import { ExpiringMap } from './expiring-map.ts';
 import { getImmich, ImmichError, type ImmichSession, type ImmichUser } from './immich/index.ts';
 import { describeError, log } from './log.ts';
@@ -63,7 +65,7 @@ export async function upsertUser(db: Db, user: ImmichUser): Promise<string> {
 }
 
 /** Returns the value for the browser's cookie. Only its hash is stored. */
-export async function createSession(db: Db, immich: ImmichSession) {
+export async function createSession(db: Db, immich: ImmichSession, device: string) {
   const userId = await upsertUser(db, immich.user);
   const id = randomUUID();
   const cookie = randomToken();
@@ -77,6 +79,7 @@ export async function createSession(db: Db, immich: ImmichSession) {
       user_id: userId,
       immich_token: seal(getConfig().CONNECT_ENCRYPTION_KEY, 'immich-session', id, immich.token),
       expires_at: expiresAt,
+      device,
     })
     .execute();
   log.info('logged in', { userId });
@@ -84,8 +87,8 @@ export async function createSession(db: Db, immich: ImmichSession) {
 }
 
 /** Finds the viewer behind a cookie. Null when it is unknown, expired or ended in Immich. */
-export const authenticate = (db: Db, cookie: string) =>
-  findViewer(db, 'token_hash', sha256(cookie));
+export const authenticate = (db: Db, cookie: string, device: string) =>
+  findViewer(db, 'token_hash', sha256(cookie), device);
 
 /** The same for something done on behalf of a login while that person is away. */
 export const viewerOfSession = (db: Db, sessionId: string) => findViewer(db, 'id', sessionId);
@@ -94,6 +97,7 @@ async function findViewer(
   db: Db,
   column: 'token_hash' | 'id',
   value: Buffer | string,
+  device?: string,
 ): Promise<Viewer | null> {
   const row = await db
     .selectFrom('sessions')
@@ -103,6 +107,7 @@ async function findViewer(
       'sessions.id',
       'sessions.user_id',
       'sessions.immich_token',
+      'sessions.device',
       'users.display_name',
       'identities.external_id',
     ])
@@ -111,6 +116,9 @@ async function findViewer(
     .where('identities.provider', '=', 'immich')
     .executeTakeFirst();
   if (!row) return null;
+  // A login from before devices were stored.
+  if (row.device === null && device)
+    await db.updateTable('sessions').set({ device }).where('id', '=', row.id).execute();
 
   const viewer: Viewer = {
     sessionId: row.id,
@@ -138,11 +146,13 @@ export async function revalidate(db: Db, viewer: Viewer): Promise<boolean> {
     if (user.id !== viewer.immichUserId) throw new ImmichError('unauthorized', 'account changed');
     if (user.name !== viewer.name) await upsertUser(db, user);
     viewer.name = user.name;
-    await db
+    const { numUpdatedRows } = await db
       .updateTable('sessions')
       .set({ last_seen_at: new Date() })
       .where('id', '=', viewer.sessionId)
-      .execute();
+      .executeTakeFirst();
+    // Signed out from another device. An open live connection finds out here.
+    if (numUpdatedRows === 0n) return false;
   } catch (error) {
     if (error instanceof ImmichError && error.reason === 'unauthorized') {
       await deleteSession(db, viewer.sessionId);
@@ -161,13 +171,58 @@ async function deleteSession(db: Db, sessionId: string) {
 }
 
 /** Logs out here and in Immich. Works even when Immich cannot be reached. */
-export async function endSession(db: Db, viewer: Viewer) {
+export async function endSession(db: Db, viewer: Pick<Viewer, 'sessionId' | 'immichToken'>) {
   await deleteSession(db, viewer.sessionId);
   try {
     await (await getImmich()).logout(viewer.immichToken);
   } catch (error) {
     log.warn('could not end the Immich session', { reason: describeError(error) });
   }
+}
+
+/** Every login of this person, this one first and then the most recently used. */
+export async function listDevices(db: Db, viewer: Viewer): Promise<Device[]> {
+  const rows = await db
+    .selectFrom('sessions')
+    .leftJoin('push_subscriptions', 'push_subscriptions.session_id', 'sessions.id')
+    .select([
+      'sessions.id',
+      'sessions.device',
+      'sessions.created_at',
+      'sessions.last_seen_at',
+      'push_subscriptions.session_id as notified',
+    ])
+    .where('sessions.user_id', '=', viewer.userId)
+    .where('sessions.expires_at', '>', new Date())
+    .orderBy('sessions.last_seen_at', 'desc')
+    .execute();
+  return rows
+    .map((row) => ({
+      id: row.id,
+      name: row.device ?? 'Unknown device',
+      current: row.id === viewer.sessionId,
+      signedInAt: row.created_at.toISOString(),
+      lastSeenAt: row.last_seen_at.toISOString(),
+      notifications: row.notified !== null,
+    }))
+    .sort((a, b) => Number(b.current) - Number(a.current));
+}
+
+/** Logs out one of this person's devices, here and in Immich. Also ends its notifications. */
+export async function signOutDevice(db: Db, viewer: Viewer, sessionId: string) {
+  const session = await db
+    .selectFrom('sessions')
+    .select(['id', 'immich_token'])
+    .where('id', '=', sessionId)
+    .where('user_id', '=', viewer.userId)
+    .executeTakeFirst();
+  if (!session) throw notFound('Device');
+  const key = getConfig().CONNECT_ENCRYPTION_KEY;
+  await endSession(db, {
+    sessionId,
+    immichToken: open(key, 'immich-session', sessionId, session.immich_token),
+  });
+  log.info('signed out from another device', { userId: viewer.userId });
 }
 
 /** Any live Immich session of this user, for checks that only the photo's owner can make. */

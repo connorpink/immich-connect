@@ -63,8 +63,13 @@ export const api = {
     request(`/conversations/${id}/members`, post({ immichUserIds })),
   removeMember: (id: string, userId: string) =>
     request(`/conversations/${id}/members/${userId}`, { method: 'DELETE' }),
-  messages: (id: string, before?: number) =>
-    read(c.MessagePage, `/conversations/${id}/messages${query({ before })}`),
+  messages: (id: string, before?: number, limit?: number) =>
+    read(c.MessagePage, `/conversations/${id}/messages${query({ before, limit })}`),
+  search: (search: c.SearchRequest) => read(c.MessagePage, '/search', post(search)),
+  sharedPhotos: (id: string, after?: string) =>
+    read(c.SharedPhotoPage, `/conversations/${id}/photos${query({ after })}`),
+  devices: async () => (await read(c.DeviceList, '/sessions')).devices,
+  signOutDevice: (id: string) => request(`/sessions/${id}`, { method: 'DELETE' }),
   send: (id: string, message: c.SendMessageRequest) =>
     read(c.Message, `/conversations/${id}/messages`, post(message)),
   markRead: (id: string, seq: number) => request(`/conversations/${id}/read`, post({ seq })),

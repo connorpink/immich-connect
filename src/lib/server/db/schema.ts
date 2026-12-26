@@ -21,6 +21,8 @@ export interface Database {
     token_hash: Buffer;
     user_id: string;
     immich_token: Buffer;
+    /** Such as "Safari on iPhone". Null for logins from before this was stored. */
+    device: string | null;
     created_at: Timestamp;
     last_seen_at: Timestamp;
     expires_at: Date;

@@ -7,6 +7,9 @@ export const MAX_PHOTOS_PER_MESSAGE = 500;
 export const PHOTOS_IN_CHAT = 4;
 export const MAX_GROUP_SIZE = 50;
 export const MAX_TITLE_LENGTH = 80;
+export const MAX_SEARCH_LENGTH = 200;
+/** The most messages one request can ask for. Without asking for more, it is 50. */
+export const MAX_MESSAGE_PAGE = 500;
 /** How much of a message a reply to it shows. */
 export const MAX_QUOTE_LENGTH = 200;
 /** What people can react with, and how screen readers should call it. */
@@ -186,6 +189,39 @@ export const MessagePhotoPage = z.object({
   /** Pass as `after` to get the next page. */
   next: z.number().nullable(),
 });
+/** A photo in the overview of a chat, with what is needed from its message. */
+export const SharedPhoto = MessagePhoto.extend({
+  messageId: z.uuid(),
+  senderId: z.uuid(),
+  /** See Message. */
+  canSave: z.boolean(),
+  sentAt: z.iso.datetime(),
+});
+export const SharedPhotoPage = z.object({
+  photos: z.array(SharedPhoto),
+  /** Pass as `after` to get the next page. */
+  next: z.string().nullable(),
+});
+/** Finds messages that contain all of these words. */
+export const SearchRequest = z.object({
+  query: z.string().trim().min(1).max(MAX_SEARCH_LENGTH),
+  /** Leave out to search all chats. */
+  conversationId: z.uuid().optional(),
+  /** For the next page: the `seq` of the first message of this one. */
+  before: z.int().positive().optional(),
+});
+/** One login. The ID cannot be used to log in. */
+export const Device = z.object({
+  id: z.uuid(),
+  /** Such as "Safari on iPhone". */
+  name: z.string(),
+  /** The one making this request. */
+  current: z.boolean(),
+  signedInAt: z.iso.datetime(),
+  lastSeenAt: z.iso.datetime(),
+  notifications: z.boolean(),
+});
+export const DeviceList = z.object({ devices: z.array(Device) });
 /** An Immich album, owned by the user or shared with them. */
 export const Album = z.object({
   id: z.uuid(),
@@ -253,6 +289,9 @@ export type Me = z.infer<typeof Me>;
 export type Quote = z.infer<typeof Quote>;
 export type Message = z.infer<typeof Message>;
 export type MessagePhoto = z.infer<typeof MessagePhoto>;
+export type SharedPhoto = z.infer<typeof SharedPhoto>;
+export type SearchRequest = z.infer<typeof SearchRequest>;
+export type Device = z.infer<typeof Device>;
 export type Member = z.infer<typeof Member>;
 export type Conversation = z.infer<typeof Conversation>;
 export type LibraryPhoto = z.infer<typeof LibraryPhoto>;

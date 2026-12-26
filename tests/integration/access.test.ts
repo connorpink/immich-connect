@@ -49,6 +49,7 @@ describe('someone who is not in the chat', () => {
     ids.message = message.id;
     ids.photo = message.photos[0].id;
     ids.asset = ann.photos[0]!;
+    ids.session = (await ann.client.json('/sessions')).devices[0].id;
     ids.benId = (await ben.client.json('/me')).id;
     ids.person = (
       await sdk.createPerson({ personCreateDto: { name: 'Grandma' } }, raw(ann.immich.token))
@@ -71,6 +72,8 @@ describe('someone who is not in the chat', () => {
       { clientId: randomUUID(), body: 'hello' },
     ],
     'POST /conversations/{id}/read': () => [{ id: ids.group! }, { seq: 1 }],
+    'GET /conversations/{id}/photos': () => [{ id: ids.group! }],
+    'DELETE /sessions/{id}': () => [{ id: ids.session! }],
     'DELETE /messages/{id}': () => [{ id: ids.message! }],
     'GET /messages/{id}': () => [{ id: ids.message! }],
     'PUT /messages/{id}/reaction': () => [{ id: ids.message! }, { emoji: '👍' }],
@@ -106,6 +109,7 @@ describe('someone who is not in the chat', () => {
   });
 
   it('changed nothing', async () => {
+    expect(await ann.client.status('/me')).toBe(200);
     const { conversations } = await ben.client.json('/conversations');
     expect(conversations).toMatchObject([{ id: ids.group, title: 'Private' }]);
     expect(conversations[0].members).toHaveLength(2);

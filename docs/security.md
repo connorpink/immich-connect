@@ -14,6 +14,7 @@ Connect is **not** end-to-end encrypted. The server's operator can read messages
 | Unwanted copies              | Originals, also for zooming in, are available only if the sender allowed saving for that message. Otherwise the link itself refuses them            |
 | Stolen database              | Immich tokens and link keys are encrypted (AES-256-GCM) with a key kept outside it. Cookies are stored as hashes. Message text is **not** encrypted |
 | Stolen cookie                | `HttpOnly`, `SameSite=Lax`; with HTTPS also `Secure` and `__Host-`. It never contains the Immich token                                              |
+| Lost device                  | Any login can be ended from another device, in Immich too. Unsent text is deleted there as soon as the app is open and online                       |
 | Requests from other sites    | Every write checks the `Origin` header                                                                                                              |
 | Script injection             | Text is always escaped, and a content security policy blocks foreign scripts                                                                        |
 | Password guessing            | Login attempts are limited per address                                                                                                              |
