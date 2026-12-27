@@ -9,6 +9,7 @@ cannot be sent in this chat are dimmed.
   import { duration } from '../format.ts';
   import { isSendable } from '../sendable.ts';
   import { whenVisible } from '../when-visible.ts';
+  import { wholeList } from '../whole-list.ts';
 
   let {
     filter = {},
@@ -61,21 +62,18 @@ cannot be sent in this chat are dimmed.
   }
 
   async function chooseAll() {
-    if (items) {
-      const added = items.filter((photo) => sendable(photo) && !order.has(photo.id));
-      chosen = [...chosen, ...added].slice(0, MAX_PHOTOS_PER_MESSAGE);
-      return;
-    }
     selecting = true;
     error = '';
     try {
-      let next: string | null | undefined = undefined;
-      do {
-        const page = await api.library({ ...filter, cursor: next, limit: 500 });
-        const added = page.photos.filter((photo) => sendable(photo) && !order.has(photo.id));
-        chosen = [...chosen, ...added].slice(0, MAX_PHOTOS_PER_MESSAGE);
-        next = page.nextCursor;
-      } while (next && chosen.length < MAX_PHOTOS_PER_MESSAGE);
+      const all = await wholeList(
+        async (next) =>
+          items
+            ? { photos: items, nextCursor: null }
+            : api.library({ ...filter, cursor: next, limit: 500 }),
+        chosen,
+        otherId,
+      );
+      chosen = [...chosen, ...all.photos];
     } catch (cause) {
       error = errorText(cause);
     } finally {

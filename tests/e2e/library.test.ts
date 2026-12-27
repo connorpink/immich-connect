@@ -15,7 +15,7 @@ test('finds people and albums, and sends a large selection', async ({ browser })
   await expect(picker.getByText('3 selected')).toBeVisible();
 
   await picker.getByRole('tab', { name: 'Albums' }).click();
-  await picker.getByRole('button', { name: /Summer trip/ }).click();
+  await picker.getByRole('button', { name: /^Summer trip/ }).click();
   await picker.getByRole('button', { name: 'Select all' }).click();
   await expect(picker.getByText('6 selected')).toBeVisible();
 
@@ -45,5 +45,63 @@ test('finds people and albums, and sends a large selection', async ({ browser })
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await expect(gallery).toBeHidden();
+  expect(problems).toEqual([]);
+});
+
+test('adds a whole album with one tap', async ({ browser }) => {
+  const { page, problems } = await signIn(browser, 'alice', 'password');
+  await openChat(page, 'Carol');
+  await page.getByRole('button', { name: 'Add photos' }).click();
+  const picker = page.getByRole('dialog', { name: 'Choose photos' });
+  await picker.getByRole('tab', { name: 'Albums' }).click();
+  await picker.getByRole('button', { name: 'Add all of “Summer trip”' }).click();
+  await expect(picker).toBeHidden();
+  await expect(page.getByRole('list', { name: 'Photos to send' })).toBeVisible();
+
+  const text = `The whole trip ${Date.now()}`;
+  await page.getByRole('textbox', { name: 'Message' }).fill(text);
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  const message = page.getByRole('article').filter({ hasText: text });
+  await message.getByRole('button', { name: 'Show all 6' }).click();
+  await expect(page.getByRole('dialog', { name: '6 items' })).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test('explains which photos of an album stay behind', async ({ browser }) => {
+  const { page, problems } = await signIn(browser, 'alice', 'password');
+  await openChat(page, 'Carol');
+  await page.getByRole('button', { name: 'Add photos' }).click();
+  const picker = page.getByRole('dialog', { name: 'Choose photos' });
+  await picker.getByRole('tab', { name: 'Albums' }).click();
+  // One of the four is Bob's.
+  await picker.getByRole('button', { name: 'Add all of “Weekend”' }).click();
+  await expect(picker.getByRole('status')).toContainText('Added 3 of 4 from “Weekend”');
+  await expect(picker.getByText('3 selected')).toBeVisible();
+  await picker.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByRole('list', { name: 'Photos to send' })).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test('forgets an album when the window is closed before it was read', async ({ browser }) => {
+  const { page, problems } = await signIn(browser, 'alice', 'password');
+  await openChat(page, 'Carol');
+  await page.getByRole('button', { name: 'Add photos' }).click();
+  const picker = page.getByRole('dialog', { name: 'Choose photos' });
+  await picker.getByRole('tab', { name: 'Albums' }).click();
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/library\?.*albumId=/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  const answered = page.waitForResponse(/\/library\?.*albumId=/);
+  await picker.getByRole('button', { name: 'Add all of “Summer trip”' }).click();
+  await expect(picker.getByText('Adding…')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(picker).toBeHidden();
+  release();
+  await (await answered).finished();
+  await page.evaluate(() => new Promise(requestAnimationFrame));
+  await expect(page.getByRole('list', { name: 'Photos to send' })).toBeHidden();
   expect(problems).toEqual([]);
 });
