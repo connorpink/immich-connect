@@ -14,6 +14,7 @@ app. Nothing is sent from here; `onpick` gets the choice.
     type LibraryPhoto,
     type Member,
   } from '../contracts.ts';
+  import { wholeList } from '../whole-list.ts';
   import Icon from './Icon.svelte';
   import LibraryGrid from './LibraryGrid.svelte';
   import Modal from './Modal.svelte';
@@ -54,6 +55,14 @@ app. Nothing is sent from here; `onpick` gets the choice.
   let onlyMine = $state(false);
   let error = $state('');
   let settingUp = $state(false);
+  /** The album being added as a whole. */
+  let adding = $state<string | null>(null);
+  /** Why an album was not added completely. */
+  let notice = $state('');
+  let closed = false;
+  $effect(() => () => {
+    closed = true;
+  });
 
   // svelte-ignore state_referenced_locally
   if (other)
@@ -82,6 +91,7 @@ app. Nothing is sent from here; `onpick` gets the choice.
     onlyMine = false;
     find = '';
     error = '';
+    notice = '';
     const failed = (cause: unknown) => (error = errorText(cause));
     if (next === 'People' && !people)
       api.libraryPeople().then((result) => (people = result), failed);
@@ -90,6 +100,38 @@ app. Nothing is sent from here; `onpick` gets the choice.
         .libraryAlbums()
         .then((result) => (albums = result.filter((album) => album.count > 0)), failed);
     if (next === 'From Immich') chat.refreshOutbox().catch(failed);
+  }
+
+  function finish() {
+    onpick(chosen);
+    onclose();
+  }
+
+  /** One tap for a whole album. Stays open only to explain why something is missing. */
+  async function addAlbum(album: Album) {
+    adding = album.id;
+    error = '';
+    notice = '';
+    try {
+      const all = await wholeList(
+        (cursor) => api.library({ albumId: album.id, cursor, limit: 500 }),
+        chosen,
+        other?.immichUserId,
+      );
+      // Whoever closed this window meanwhile does not want the album anymore.
+      if (closed) return;
+      chosen = [...chosen, ...all.photos];
+      if (all.tooMany)
+        notice = `A message holds up to ${MAX_PHOTOS_PER_MESSAGE}, so only the newest ${all.photos.length} of “${album.name}” were added.`;
+      else if (all.notSendable)
+        notice = `Added ${all.photos.length} of ${all.photos.length + all.notSendable} from “${album.name}”. The others belong to someone else, and can be sent only to that person.`;
+      else if (chosen.length === 0) notice = `Nothing in “${album.name}” can be sent.`;
+      else finish();
+    } catch (cause) {
+      error = errorText(cause);
+    } finally {
+      adding = null;
+    }
   }
 
   async function setUp() {
@@ -113,6 +155,7 @@ app. Nothing is sent from here; `onpick` gets the choice.
     {/each}
   </div>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if notice}<p class="notice" role="status">{notice}</p>{/if}
 
   {#if tab === 'Photos' || tab === 'Partner'}
     <label class="tools">
@@ -176,20 +219,38 @@ app. Nothing is sent from here; `onpick` gets the choice.
         <h3 class="group">{group.title}</h3>
         <div class="cards">
           {#each group.albums as album (album.id)}
-            <button
-              onclick={() => {
-                onlyMine = false;
-                opened = { title: album.name, filter: { albumId: album.id }, shared: album.shared };
-              }}
-            >
-              {#if album.coverId}
-                <img src="/api/v1/library/{album.coverId}/thumbnail" alt="" loading="lazy" />
-              {/if}
-              <span>{album.name}</span>
-              <small class="muted">
-                {album.count}{album.own && album.shared ? ' · shared' : ''}
-              </small>
-            </button>
+            <div class="album">
+              <button
+                class="open"
+                onclick={() => {
+                  onlyMine = false;
+                  notice = '';
+                  opened = {
+                    title: album.name,
+                    filter: { albumId: album.id },
+                    shared: album.shared,
+                  };
+                }}
+              >
+                <span class="cover">
+                  {#if album.coverId}
+                    <img src="/api/v1/library/{album.coverId}/thumbnail" alt="" loading="lazy" />
+                  {/if}
+                </span>
+                <span>{album.name}</span>
+                <small class="muted">
+                  {album.count}{album.own && album.shared ? ' · shared' : ''}
+                </small>
+              </button>
+              <button
+                class="add"
+                aria-label="Add all of “{album.name}”"
+                disabled={adding !== null || chosen.length >= MAX_PHOTOS_PER_MESSAGE}
+                onclick={() => addAlbum(album)}
+              >
+                {adding === album.id ? 'Adding…' : 'Add all'}
+              </button>
+            </div>
           {/each}
         </div>
       {/if}
@@ -227,13 +288,7 @@ app. Nothing is sent from here; `onpick` gets the choice.
           <button class="link" onclick={() => (chosen = [])}>Clear</button>
         {/if}
       </span>
-      <button
-        class="button"
-        onclick={() => {
-          onpick(chosen);
-          onclose();
-        }}
-      >
+      <button class="button" onclick={finish}>
         <Icon name="check" size={18} />&nbsp;Done
       </button>
     </div>
@@ -318,6 +373,42 @@ app. Nothing is sent from here; `onpick` gets the choice.
     object-fit: cover;
     border-radius: 12px;
     background: var(--panel);
+  }
+  .album {
+    position: relative;
+  }
+  .album .open {
+    width: 100%;
+  }
+  .cover {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: 12px;
+    background: var(--panel);
+  }
+  .cover img {
+    display: block;
+  }
+  /* In a corner: the middle of the tile must keep opening the album. */
+  .album .add {
+    position: absolute;
+    align-content: center;
+    top: 6px;
+    right: 6px;
+    min-height: 36px;
+    padding: 0 12px;
+    border-radius: 18px;
+    background: var(--mine);
+    color: #fff;
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+  .notice {
+    margin-bottom: 12px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--accent-soft);
   }
   .round button {
     justify-items: center;

@@ -10,11 +10,42 @@ A self-hosted companion app for [Immich](https://immich.app). People on the same
 
 **Status:** early.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/chat-dark.jpg">
+  <img src="docs/screenshots/chat-light.jpg" alt="A chat on a computer: an album of camping photos, a heart, and an answer to one of the photos">
+</picture>
+
+<p>
+  <img src="docs/screenshots/phone-chats.jpg" width="32%" alt="The chat list on a phone">
+  <img src="docs/screenshots/phone-chat.jpg" width="32%" alt="The same chat on a phone">
+  <img src="docs/screenshots/phone-albums.jpg" width="32%" alt="Choosing a whole album to send">
+</p>
+
+<sub>An invented family. Photos: public domain (CC0), from <a href="tests/screenshots/sample-photos.json">Wikimedia Commons</a>.</sub>
+
 ## Why this exists
 
 Our photos are all in Immich, but talking about them happened somewhere else. To send someone a picture, I had to download it and upload it again to a chat app, which made one more copy of it. Immich has shared albums, partner sharing and links, and they are good at giving access. What I missed was the simple thing: pick a photo, send it to one person, say something about it, and get an answer.
 
 This belongs in Immich itself. The Immich team could add it, and most likely will one day. Until then, Connect lets me do what I would like to do, with the Immich I already run. That is also why it is built as an addition and not a fork: it leaves Immich as it is, refers to photos instead of copying them, and can be removed again without a trace in your library beyond what you chose to save.
+
+## How sharing works
+
+Immich has no way to share a photo with one person, so Connect builds on Immich's share links:
+
+1. When you send photos, Connect asks Immich, as you, to create a share link for exactly those photos. There is one link per message.
+2. The link's secret key is long and random. Connect stores it encrypted, and never sends it to the recipient or any browser. Only you can see it, in Immich.
+3. When someone opens a photo, Connect checks that they are in the chat, fetches the photo from Immich with that key, and passes it on. Connect stores no copy of it.
+4. When you unsend the message, the link is deleted.
+
+What this means for you:
+
+- The links show up in Immich under Sharing → Shared links, with the description "Immich Connect". Deleting one there removes those photos from the chat.
+- They have no password and no end date. The key already is the secret: a password would be stored right next to it and protect nothing more. A key that leaked would work for anyone who can reach your Immich, until the link is deleted.
+- Originals, with their location and camera details, are available only if you allow saving for that message. That switch is on at first.
+- A photo you send back to its owner, from a partner or a shared album, needs no link. Both of you can already see it in Immich.
+
+[Security](docs/security.md) has the details.
 
 ## Supported Immich versions
 
@@ -33,7 +64,7 @@ Connect checks the version while running. With an unsupported one, login and pho
 - Find the people Immich lets you see, and chat one to one or in groups of up to 50, with live updates, unread counts and read receipts
 - Find your photos by date, person or album, or choose them in the Immich app
 - Talk about photos a partner shares with you, or from a shared album, by sending them back to their owner without making a copy
-- Share up to 500 of your own photos or videos per message, and unsend them
+- Share up to 500 of your own photos or videos per message, or a whole album with one tap, and unsend them
 - Reply to a message or to one photo in it, react, and edit what you sent
 - Search your chats, and see everything shared in one of them in a single grid
 - See where you are signed in, and sign out a device you lost
@@ -79,6 +110,8 @@ By default it listens on the server itself only, at port 13200. To make it reach
 - Set `ORIGIN` to the public address.
 - **Set `ADDRESS_HEADER`** to the header in which the proxy passes on the visitor's address, usually `X-Forwarded-For`. Without it, all visitors look the same and share one login limit, so a stranger who keeps trying passwords can keep everyone from logging in.
 - Turn off response buffering for `/api/v1/events`.
+
+If it is reachable from the internet, read [Running it safely](docs/security.md#running-it-safely) too.
 
 **Why is a video sideways?** Browsers play the copy that Immich converted. With hardware decoding (seen with Intel Quick Sync on Immich 4.0.1), Immich can lose the note that says which way up a video is. Turn off “Hardware decoding” under Administration → Settings → Video Transcoding, then convert the affected videos again with “Refresh encoded videos” in Immich.
 
@@ -163,11 +196,11 @@ Hold a message to react, reply, save its photos, edit or unsend it. Pull it to t
 
 The magnifying glass above the chat list searches all chats. The three dots at the top of a chat search only that one, and show all its photos and videos. Tap Select there to save several at once.
 
-The button next to your name lists the devices you are signed in on. Signing one out there also ends its notifications.
+The gear below the chat list opens Settings. "Signed-in devices" there lists where you are signed in. Signing a device out also ends its notifications.
 
 ### Notifications
 
-Tap the bell below the chat list, once on each device. On an iPhone this needs iOS 16.4 or newer, and works only after adding Connect to the home screen. To silence one chat, open it, tap the three dots at the top and choose Mute.
+Turn them on in Settings (the gear below the chat list), once on each device. On an iPhone this needs iOS 16.4 or newer, and works only after adding Connect to the home screen. To silence one chat, open it, tap the three dots at the top and choose Mute.
 
 A notification says who wrote, or in which group, and nothing else. It travels through the push service of the browser's maker: Apple, Google, Mozilla or Microsoft. They cannot read it, but can see that your server sent something to that device, and when. Connect contacts them only for devices that turned this on, and needs internet access for it.
 
@@ -198,6 +231,8 @@ For OIDC, add `<ORIGIN>/auth/oidc/callback` to the redirect addresses of Immich'
 ## Documentation
 
 [Architecture](docs/architecture.md) · [Plan](docs/implementation-plan.md) · [Immich API research](docs/immich-api-research.md) · [Database](docs/database-design.md) · [Security](docs/security.md) · [Testing](docs/testing.md) · [Development](docs/development.md) · [Decisions](docs/adr/)
+
+Found a security problem? Please [report it privately](SECURITY.md).
 
 ## License
 

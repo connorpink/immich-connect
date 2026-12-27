@@ -20,6 +20,13 @@ interface Mutation {
 const S = 'src/lib/server';
 const mutations: Mutation[] = [
   {
+    name: 'every IPv6 address gets login attempts of its own',
+    file: `${S}/http.ts`,
+    find: `return network(event.getClientAddress());`,
+    replace: 'return event.getClientAddress();',
+    tests: 'resilience',
+  },
+  {
     name: 'anyone counts as a member of a chat',
     file: `${S}/membership.ts`,
     find: `.where('user_id', '=', viewer.userId)`,

@@ -1,3 +1,4 @@
+import { isIPv6 } from 'node:net';
 import { json, type RequestEvent } from '@sveltejs/kit';
 import { z } from 'zod';
 import { getConfig } from './config.ts';
@@ -33,14 +34,32 @@ export const cookieSecurity = () => ({
   sameSite: 'lax' as const,
 });
 
+/**
+ * An IPv6 connection comes with at least 2^64 addresses (a /64 network), so limiting each one would
+ * limit nobody. All addresses of such a network count as one. IPv4 addresses stay as they are.
+ */
+export function network(address: string): string {
+  if (!isIPv6(address)) return address;
+  const mapped = /^::ffff:(\d+(?:\.\d+){3})$/i.exec(address);
+  if (mapped) return mapped[1]!;
+  // The URL parser brings all spellings of an address into one form. It knows no zones ("%eth0").
+  const plain = new URL(`http://[${address.replace(/%.*/, '')}]`).hostname.slice(1, -1);
+  const [start = '', end] = plain.split('::');
+  const first = start ? start.split(':') : [];
+  const last = end ? end.split(':') : [];
+  const zeros = end === undefined ? 0 : 8 - first.length - last.length;
+  const groups = [...first, ...Array<string>(zeros).fill('0'), ...last];
+  return `${groups.slice(0, 4).join(':')}::/64`;
+}
+
 let warnedAboutAddress = false;
 /**
- * The client's address, for limiting login attempts. When ADDRESS_HEADER or XFF_DEPTH does not fit
+ * The client's address or IPv6 network, for limiting login attempts. When ADDRESS_HEADER or XFF_DEPTH does not fit
  * the proxy, all such requests share one limit: logging in keeps working, and nobody gains attempts.
  */
 export function clientAddress(event: Pick<RequestEvent, 'getClientAddress'>): string {
   try {
-    return event.getClientAddress();
+    return network(event.getClientAddress());
   } catch {
     if (!warnedAboutAddress)
       log.warn('no client address: check that the proxy sends ADDRESS_HEADER, and XFF_DEPTH');

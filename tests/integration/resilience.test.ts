@@ -185,6 +185,26 @@ describe('with other settings', () => {
     await instance.stop();
   });
 
+  it('counts a whole IPv6 network as one visitor', async () => {
+    const instance = await start({
+      ADDRESS_HEADER: 'X-Real-IP',
+      LOGIN_ATTEMPTS_PER_MINUTE: '2',
+    });
+    const attempt = async (address: string) => {
+      const response = await fetch(`${instance.url}/api/v1/auth/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-real-ip': address },
+        body: JSON.stringify({ email: ann.email, password: 'wrong' }),
+      });
+      return response.status;
+    };
+    expect(await attempt('2001:db8:1:2::1')).toBe(401);
+    expect(await attempt('2001:db8:1:2::2')).toBe(401);
+    expect(await attempt('2001:db8:1:2:ffff::3')).toBe(429);
+    expect(await attempt('2001:db8:1:3::1')).toBe(401);
+    await instance.stop();
+  });
+
   it('still logs people in, with one shared limit, when the proxy sends no address', async () => {
     const instance = await start({
       ADDRESS_HEADER: 'X-Real-IP',

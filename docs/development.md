@@ -11,6 +11,7 @@
 | `seed --large`             | Also give Alice 3000 photos over eight years. Takes about a minute |
 | `backend` then `dev`       | Run Connect from source with live reload                           |
 | `test`, `e2e`, `mutate`    | See [testing](testing.md)                                          |
+| `screenshots`              | Take the README's pictures again                                   |
 | `status`, `logs [service]` | Look inside                                                        |
 | `down`                     | Stop, keeping data                                                 |
 | `reset`                    | **Delete all stack data**, then start and seed again               |
