@@ -18,7 +18,7 @@ Connect is **not** end-to-end encrypted. The server's operator can read messages
 | Requests from other sites    | Every write checks the `Origin` header                                                                                                                                          |
 | Script injection             | Text is always escaped, and a content security policy blocks foreign scripts                                                                                                    |
 | Flooding                     | Messages, reactions, searches, saving and changes to groups are limited per person                                                                                              |
-| Password guessing            | Login attempts are limited per address                                                                                                                                          |
+| Password guessing            | Login attempts are limited per address, or per /64 network with IPv6. See known limits                                                                                          |
 | Notifications                | Encrypted for the device, and without message text. Sent only to known push services, so nobody can make the server call other addresses                                        |
 | Leaks through logs           | Secrets, message text and email addresses are not logged. Fields with secret-like names are blanked                                                                             |
 
@@ -64,7 +64,8 @@ Browsers may keep a photo they already showed for up to 5 minutes.
 
 ## Known limits
 
-- **A leaked link key** works for anyone who can reach Immich, until the link is deleted. That is why keys stay on the server.
+- **A leaked link key** works for anyone who can reach Immich, until the link is deleted. That is why keys stay on the server. Links have no password, because it would have to be stored beside the key.
+- **Password guessing from many addresses** is not stopped: the limit counts per address, not per account. A limit per account would let anyone lock others out. Immich's own login page accepts passwords too, so what helps is turning passwords off in both, or strong ones.
 - **Immich session tokens have full account access.** Someone who takes over the running Connect server could act as any logged-in user, because the list of allowed requests is part of Connect itself.
 - **Locked photos** are detected only while their owner has a login in Connect that Immich still accepts. Otherwise they stay visible in chats until the owner's next login.
 - **Locking a photo** stops sharing it permanently. Unlocking it does not bring it back into the chat.
@@ -80,4 +81,4 @@ Browsers may keep a photo they already showed for up to 5 minutes.
 
 The service worker stores only the app's own code and an offline page. Chats, photos and pages are never kept on the device, so logging out or losing access leaves nothing behind there.
 
-Use HTTPS, set `ADDRESS_HEADER` behind a proxy, and turn off `PASSWORD_LOGIN` if everyone uses OIDC. Keep the encryption key out of the repository and out of database backups. Changing it ends all logins and makes photos shared so far unavailable; messages stay.
+Use HTTPS and set `ADDRESS_HEADER` behind a proxy. If everyone uses OIDC, turn off password login in Immich (Administration → Settings → Authentication); Connect follows. `PASSWORD_LOGIN=false` turns it off in Connect alone. As long as either accepts passwords, a second factor at the OIDC provider can be bypassed with an Immich password. Let the proxy send `Strict-Transport-Security`; Connect does not, because that would affect everything else on the same host name. Keep the encryption key out of the repository and out of database backups. Changing it ends all logins and makes photos shared so far unavailable; messages stay.

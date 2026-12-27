@@ -43,6 +43,7 @@ case "${1:-}" in
   dev) host_env; compose stop connect; pnpm dev ;;
   test) shift; host_env; update_connect; pnpm build >/dev/null; pnpm test:integration "$@" ;;
   e2e) shift; host_env; update_connect; pnpm test:e2e "$@" ;;
+  screenshots) host_env; update_connect; pnpm exec playwright test -c playwright.screenshots.config.ts ;;
   mutate) host_env; pnpm exec tsx scripts/mutate.ts ;;
   status) compose ps ;;
   logs) shift; compose logs --tail 100 "$@" ;;
@@ -52,5 +53,5 @@ case "${1:-}" in
     compose down --volumes
     "$0" up && "$0" seed
     ;;
-  *) echo "Usage: $0 {up|backend|seed|dev|test|e2e|mutate|status|logs|down|reset}" >&2; exit 2 ;;
+  *) echo "Usage: $0 {up|backend|seed|dev|test|e2e|screenshots|mutate|status|logs|down|reset}" >&2; exit 2 ;;
 esac
