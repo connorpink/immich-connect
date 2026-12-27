@@ -1,30 +1,63 @@
 /** Anything smaller is a browser bar sliding in, not a keyboard. */
 const KEYBOARD_MIN = 120;
 
+/** How long to keep looking after a sign that the keyboard moves. Phones animate it, then report. */
+const SETTLE_MS = 1000;
+
 /**
  * Keeps the app above the on-screen keyboard. Android shrinks the page by itself (see the viewport
  * tag in app.html). iOS slides it up instead, which would push the top of the chat off the screen.
+ * Phones do not always say in time, or at all, that the visible part changed. So this also looks
+ * for a moment after a text field gains or loses the focus, and on every letter typed.
  * Returns a function that stops this.
  */
 export function followKeyboard(): () => void {
   const view = window.visualViewport;
   if (!view) return () => {};
   const root = document.documentElement;
+  let frame = 0;
+  let until = 0;
+  let shown = 0;
   const reset = () => {
+    shown = 0;
     root.removeAttribute('data-keyboard');
     root.style.removeProperty('--visible-height');
   };
   const update = () => {
-    // Zooming in shrinks the visible part too.
-    if (view.scale > 1.01) return;
-    if (root.clientHeight - view.height < KEYBOARD_MIN) return reset();
-    root.setAttribute('data-keyboard', '');
-    root.style.setProperty('--visible-height', `${view.height}px`);
-    window.scrollTo(0, 0);
+    // Zooming in shrinks the visible part too, and iOS may zoom in on a text field.
+    const visible = Math.round(view.height * view.scale);
+    if (root.clientHeight - visible < KEYBOARD_MIN) {
+      if (shown) reset();
+      return;
+    }
+    if (visible !== shown) {
+      shown = visible;
+      root.setAttribute('data-keyboard', '');
+      root.style.setProperty('--visible-height', `${visible}px`);
+    }
+    // iOS slides the page after it reported the new size, or again while typing.
+    if (window.scrollY > 0 || view.offsetTop > 0) window.scrollTo(0, 0);
   };
-  view.addEventListener('resize', update);
+  const watch = () => {
+    update();
+    frame = performance.now() < until ? requestAnimationFrame(watch) : 0;
+  };
+  const settle = () => {
+    until = performance.now() + SETTLE_MS;
+    if (!frame) watch();
+  };
+  const sources: [EventTarget, string[]][] = [
+    [view, ['resize', 'scroll']],
+    [window, ['pageshow']],
+    [document, ['focusin', 'focusout', 'input', 'click', 'visibilitychange']],
+  ];
+  for (const [source, names] of sources)
+    for (const name of names) source.addEventListener(name, settle);
+  settle();
   return () => {
-    view.removeEventListener('resize', update);
+    for (const [source, names] of sources)
+      for (const name of names) source.removeEventListener(name, settle);
+    cancelAnimationFrame(frame);
     reset();
   };
 }

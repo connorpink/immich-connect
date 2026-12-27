@@ -233,6 +233,70 @@ test('the keyboard covers neither the newest message nor the top', async ({ brow
   await expect.poll(() => bottomOf(composer(page))).toBeGreaterThan(height - 100);
 });
 
+test('the app moves above a keyboard that the phone reports late or not at all', async ({
+  browser,
+}) => {
+  const { page } = await signIn(browser, ann.email, 'password');
+  await page.getByRole('link', { name: new RegExp(ben.name) }).click();
+  await expect(page.getByRole('article').last()).toBeInViewport();
+  const { height } = page.viewportSize()!;
+  const bottom = async () => {
+    const box = (await composer(page).boundingBox())!;
+    return box.y + box.height;
+  };
+  /** Changes what the phone reports, without an event unless one is named. */
+  const report = (values: Record<string, number>, event?: string) =>
+    page.evaluate(
+      ([values, event]) => {
+        for (const key of ['height', 'scale', 'offsetTop'])
+          Reflect.deleteProperty(visualViewport!, key);
+        for (const [key, value] of Object.entries(values))
+          Object.defineProperty(visualViewport!, key, { value, configurable: true });
+        if (event) visualViewport!.dispatchEvent(new Event(event));
+      },
+      [values, event] as const,
+    );
+  const expectAbove = () => expect.poll(bottom).toBeLessThanOrEqual(height - 300);
+  const expectDown = () => expect.poll(bottom).toBeGreaterThan(height - 100);
+
+  // The size changes after the message box got the focus, and no event says so.
+  await composer(page).tap();
+  await report({ height: height - 300 });
+  await expectAbove();
+  await composer(page).blur();
+  await report({});
+  await expectDown();
+
+  // Later still: typing sets it right.
+  await composer(page).tap();
+  await page.waitForTimeout(1500);
+  await report({ height: height - 300 });
+  await page.keyboard.type('a');
+  await expectAbove();
+  await report({}, 'resize');
+  await expectDown();
+
+  // The phone zoomed in on the message box.
+  await report({ height: (height - 300) / 1.1, scale: 1.1 }, 'resize');
+  await expectAbove();
+  // Only zoomed in, without a keyboard.
+  await report({ height: height / 1.1, scale: 1.1 }, 'resize');
+  await expectDown();
+
+  // The phone slides the page up after the keyboard opened.
+  await report({ height: height - 300 }, 'resize');
+  await expectAbove();
+  await page.evaluate(() => {
+    const original = window.scrollTo;
+    window.scrollTo = ((...to: [number, number]) => {
+      document.body.dataset.scrolledTo = String(to);
+      window.scrollTo = original;
+    }) as typeof window.scrollTo;
+  });
+  await report({ height: height - 300, offsetTop: 200 }, 'scroll');
+  await expect(page.locator('body')).toHaveAttribute('data-scrolled-to', '0,0');
+});
+
 test('swiping moves between photos and closes them', async ({ browser }) => {
   const { page, problems } = await signIn(browser, ben.email, 'password');
   await openChat(page, ann.name);
