@@ -10,6 +10,8 @@ A self-hosted companion app for [Immich](https://immich.app). People on the same
 
 **Status:** early.
 
+**Built with AI.** This app is vibe-coded: I decide what it does, and AI writes the code, tests and documentation. No independent person has audited it. [How AI was used](AI-DECLARATION.md)
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/chat-dark.jpg">
   <img src="docs/screenshots/chat-light.jpg" alt="A chat on a computer: an album of camping photos, a heart, and an answer to one of the photos">
