@@ -143,9 +143,12 @@ it('keeps one reaction per person', async () => {
   });
 });
 
-it('accepts only the reactions on the list, and only on real messages', async () => {
+it('accepts any single emoji, and only on real messages', async () => {
   const message = await send(ann, chat, { body: 'Hm' });
-  for (const emoji of ['🍕', 'hello', '', 5, undefined, '👍👍'])
+  // Also with a skin color, made of several characters, and a flag.
+  for (const emoji of ['🍕', '👍🏽', '👩🏽‍❤️‍💋‍👨🏿', '🏴󠁧󠁢󠁳󠁣󠁴󠁿'])
+    expect((await react(ben, message.id, emoji)).reactions).toMatchObject([{ emoji }]);
+  for (const emoji of ['hello', '', 5, undefined, '👍👍', '7', '👍 ', '\0', '👍'.repeat(1000)])
     expect(await tryReact(ben, message.id, emoji)).toBe(400);
   const notice = (await messagesOf(ann, group)).find(({ notice }) => notice)!;
   expect(await tryReact(ben, notice.id, '👍')).toBe(400);

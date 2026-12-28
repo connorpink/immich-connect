@@ -5,3 +5,4 @@ build/
 dev/sample-media/
 test-results/
 playwright-report/
+src/lib/emojis.json

@@ -1,12 +1,12 @@
 # Testing
 
-| Command                     | What it covers                                                                                                 | Needs                                                                       |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `pnpm check && pnpm lint`   | Types, style, and that only the adapter uses the Immich SDK                                                    | Nothing                                                                     |
-| `pnpm test:unit`            | Encryption, log redaction, limits, settings, version choice, sorting, uploads, whole albums, API documentation | Nothing                                                                     |
-| `./scripts/stack.sh test`   | Connect and its Immich adapter against real servers                                                            | `up` and `seed`                                                             |
-| `./scripts/stack.sh e2e`    | Several people using the app in a browser, including OIDC login and automated accessibility checks             | `up`, `seed` and `pnpm exec playwright install --with-deps chromium webkit` |
-| `./scripts/stack.sh mutate` | Whether the tests notice missing protections. Takes over a minute                                              | `up` and `seed`                                                             |
+| Command                     | What it covers                                                                                                         | Needs                                                                       |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `pnpm check && pnpm lint`   | Types, style, and that only the adapter uses the Immich SDK                                                            | Nothing                                                                     |
+| `pnpm test:unit`            | Encryption, log redaction, limits, settings, version choice, emojis, sorting, uploads, whole albums, API documentation | Nothing                                                                     |
+| `./scripts/stack.sh test`   | Connect and its Immich adapter against real servers                                                                    | `up` and `seed`                                                             |
+| `./scripts/stack.sh e2e`    | Several people using the app in a browser, including OIDC login and automated accessibility checks                     | `up`, `seed` and `pnpm exec playwright install --with-deps chromium webkit` |
+| `./scripts/stack.sh mutate` | Whether the tests notice missing protections. Takes over a minute                                                      | `up` and `seed`                                                             |
 
 `stack.sh test` and `e2e` test the container, and rebuild it first if the code changed. `test` and `e2e` accept file names to run less.
 

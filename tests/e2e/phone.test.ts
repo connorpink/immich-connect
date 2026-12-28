@@ -633,6 +633,7 @@ test('holding a message opens its options, pulling it answers', async ({ browser
   await expect(page.getByRole('dialog')).toHaveCount(1);
   await expect(options.getByRole('button')).toHaveText([
     ...['❤️', '👍', '👎', '😂', '😮', '😢', '🔥'],
+    '', // More emojis
     'Reply',
     'Add to album',
     'Copy text',
@@ -689,6 +690,27 @@ test('holding a message opens its options, pulling it answers', async ({ browser
   // Once more takes the reaction back.
   await choose(question, 'Love');
   await expect(heart).toBeHidden();
+
+  // Any other emoji: found by a word, or typed with the phone's own keyboard.
+  const picker = page.getByRole('dialog', { name: 'Choose a reaction' });
+  const search = picker.getByRole('searchbox', { name: 'Search emojis' });
+  await choose(question, 'More emojis');
+  await expect(picker.getByRole('button', { name: 'grinning face', exact: true })).toBeVisible();
+  await expectFits(page, 'emojis');
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await search.fill('nothing like this');
+  await expect(picker.getByRole('status')).toContainText('Nothing found');
+  await search.fill('piz');
+  await picker.getByRole('button', { name: 'pizza' }).tap();
+  await expect(picker).toBeHidden();
+  await expect(question.getByRole('button', { name: '🍕 You' })).toBeVisible();
+  await choose(question, 'More emojis');
+  await search.fill('👍🏽');
+  await picker.getByRole('button', { name: '👍🏽' }).tap();
+  await expect(question.getByRole('button', { name: '👍🏽 You' })).toBeVisible();
+  await expect(question.getByRole('button', { name: '🍕' })).toBeHidden();
+  await choose(question, 'Your reaction 👍🏽');
+  await expect(question.getByRole('button', { name: '👍🏽' })).toBeHidden();
   expect(problems).toEqual([]);
   await Promise.all([me.remove(), other.remove()]);
 });

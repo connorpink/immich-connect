@@ -4,22 +4,30 @@ What can be done with one message, with the reactions on top.
 -->
 <script lang="ts">
   import type { ComponentProps } from 'svelte';
-  import { REACTIONS, type Message, type ReactionEmoji } from '../contracts.ts';
+  import { REACTIONS, type Message } from '../contracts.ts';
+  import Icon from './Icon.svelte';
   import Menu from './Menu.svelte';
 
   let {
     message,
     me,
     onreact,
+    onmore,
     ...menu
   }: {
     message: Message;
     me: string;
-    onreact: (emoji: ReactionEmoji | null) => void;
+    onreact: (emoji: string | null) => void;
+    /** To choose from all emojis. */
+    onmore: () => void;
   } & Pick<ComponentProps<typeof Menu>, 'near' | 'actions' | 'onclose'> = $props();
 
-  const emojis = Object.entries(REACTIONS) as [ReactionEmoji, string][];
+  const usual: [emoji: string, label: string][] = Object.entries(REACTIONS);
   const mine = $derived(message.reactions.find(({ userId }) => userId === me)?.emoji);
+  /** Any other reaction of mine takes the last place, so that it can be taken back here. */
+  const emojis: typeof usual = $derived(
+    !mine || mine in REACTIONS ? usual : [...usual.slice(0, -1), [mine, `Your reaction ${mine}`]],
+  );
 </script>
 
 <Menu label="Message options" {...menu}>
@@ -34,6 +42,9 @@ What can be done with one message, with the reactions on top.
           {emoji}
         </button>
       {/each}
+      <button class="more" aria-label="More emojis" onclick={() => choose(onmore)}>
+        <Icon name="plus" />
+      </button>
     </div>
     {#if message.reactions.length}
       <ul aria-label="Reactions">
@@ -48,13 +59,18 @@ What can be done with one message, with the reactions on top.
 <style>
   .emojis {
     display: grid;
-    grid-template-columns: repeat(7, 1fr);
+    grid-template-columns: repeat(8, 1fr);
   }
   .emojis button {
     height: 44px;
     border-radius: 12px;
     font-size: 1.5rem;
     line-height: 1;
+  }
+  .emojis .more {
+    display: grid;
+    place-items: center;
+    color: var(--muted);
   }
   .emojis button[aria-pressed='true'],
   .emojis button:hover {

@@ -6,7 +6,6 @@ import {
   type Message,
   type MessagePhoto,
   type Quote,
-  type ReactionEmoji,
   type SearchRequest,
   type SendMessageRequest,
   type SharedPhoto,
@@ -214,7 +213,7 @@ export async function react(
   db: Db,
   viewer: Viewer,
   messageId: string,
-  emoji: ReactionEmoji | null,
+  emoji: string | null,
 ): Promise<Message> {
   const { conversation_id: conversationId } = await requireMessage(db, viewer, messageId);
   await db.transaction().execute(async (trx) => {

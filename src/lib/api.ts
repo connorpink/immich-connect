@@ -91,7 +91,7 @@ export const api = {
     request('/push/subscription', { ...post(subscription), method: 'PUT' }),
   unsubscribePush: () => request('/push/subscription', { method: 'DELETE' }),
   message: (id: string) => read(c.Message, `/messages/${id}`),
-  react: (id: string, emoji: c.ReactionEmoji | null) =>
+  react: (id: string, emoji: string | null) =>
     read(c.Message, `/messages/${id}/reaction`, { ...post({ emoji }), method: 'PUT' }),
   edit: (id: string, body: string) =>
     read(c.Message, `/messages/${id}`, { ...post({ body }), method: 'PATCH' }),

@@ -12,7 +12,7 @@ export const MAX_SEARCH_LENGTH = 200;
 export const MAX_MESSAGE_PAGE = 500;
 /** How much of a message a reply to it shows. */
 export const MAX_QUOTE_LENGTH = 200;
-/** What people can react with, and how screen readers should call it. */
+/** The reactions offered first, and how screen readers should call them. */
 export const REACTIONS = {
   '❤️': 'Love',
   '👍': 'Like',
@@ -22,7 +22,18 @@ export const REACTIONS = {
   '😢': 'Sad',
   '🔥': 'Fire',
 } as const;
-export type ReactionEmoji = keyof typeof REACTIONS;
+
+/**
+ * Whether this is exactly one emoji, of any kind and skin color. The pattern is only made when
+ * needed: browsers from before 2023 do not know it, and there nothing counts as an emoji.
+ */
+export function isEmoji(text: string): boolean {
+  try {
+    return new RegExp('^\\p{RGI_Emoji}$', 'v').test(text);
+  } catch {
+    return false;
+  }
+}
 
 /** Text for the database, which cannot store the null character. */
 const Text = z.string().refine((text) => !text.includes('\0'), 'contains a null character');
@@ -179,7 +190,7 @@ export const EditMessageRequest = z.object({
 });
 /** Null takes the reaction back. */
 export const ReactionRequest = z.object({
-  emoji: z.enum(Object.keys(REACTIONS) as [ReactionEmoji, ...ReactionEmoji[]]).nullable(),
+  emoji: z.string().max(64).refine(isEmoji, 'is not one emoji').nullable(),
 });
 export const MarkReadRequest = z.object({ seq: z.int().min(0) });
 

@@ -9,6 +9,7 @@ chat, so nothing carries over from one to the next.
   import { AlreadySentError, api, errorText } from '#lib/api.ts';
   import type { Chat } from '#lib/chat.svelte.ts';
   import Avatar from '#lib/components/Avatar.svelte';
+  import EmojiPicker from '#lib/components/EmojiPicker.svelte';
   import Gallery from '#lib/components/Gallery.svelte';
   import GroupInfo from '#lib/components/GroupInfo.svelte';
   import Icon from '#lib/components/Icon.svelte';
@@ -30,7 +31,6 @@ chat, so nothing carries over from one to the next.
     type Message,
     type MessagePhoto,
     type Quote,
-    type ReactionEmoji,
     type SendMessageRequest,
     type SharedPhoto,
   } from '#lib/contracts.ts';
@@ -63,6 +63,8 @@ chat, so nothing carries over from one to the next.
   let showPhotos = $state(false);
   let options = $state.raw<DOMRect | null>(null);
   let saving = $state.raw<Message | null>(null);
+  /** The message to choose an emoji for. */
+  let reactingTo = $state.raw<Message | null>(null);
   let allowSave = $state(true);
   /** `quoted`: opened from a reply, so the message itself may be far away. */
   let viewing = $state.raw<{ message: Message; index: number; quoted?: true } | null>(null);
@@ -300,7 +302,7 @@ chat, so nothing carries over from one to the next.
     return own ? 'Add to album' : undefined;
   }
 
-  async function setReaction(message: Message, emoji: ReactionEmoji | null) {
+  async function setReaction(message: Message, emoji: string | null) {
     try {
       const changed = await api.react(message.id, emoji);
       await keepEnd(() => merge([changed]));
@@ -988,7 +990,18 @@ chat, so nothing carries over from one to the next.
     near={menu.near}
     actions={actionsFor(message)}
     onreact={(emoji) => setReaction(message, emoji)}
+    onmore={() => (reactingTo = message)}
     onclose={() => (menu = null)}
+  />
+{/if}
+{#if reactingTo}
+  {const message = $derived(reactingTo)}
+  <EmojiPicker
+    onpick={(emoji) => {
+      void setReaction(message, emoji);
+      reactingTo = null;
+    }}
+    onclose={() => (reactingTo = null)}
   />
 {/if}
 {#if showGroup && conversation}
