@@ -65,6 +65,24 @@ export function followKeyboard(): () => void {
 /** Whether this device is used by touch, so that typing brings up an on-screen keyboard. */
 export const isTouch = () => matchMedia('(hover: none) and (pointer: coarse)').matches;
 
+const nextFrame = () => new Promise(requestAnimationFrame);
+
+/**
+ * Scrolls a list to its end, even while it still glides from a swipe. iOS would otherwise go on
+ * with the glide and ignore the new position. Only a list that cannot scroll stops gliding, and iOS
+ * notices that when it draws the next frame. Not done with a mouse, where the scrollbar would blink.
+ */
+export async function scrollToEndOf(node: HTMLElement): Promise<void> {
+  node.scrollTop = node.scrollHeight;
+  if (!isTouch()) return;
+  node.style.overflowY = 'hidden';
+  await nextFrame();
+  await nextFrame();
+  // The glide may have moved it once more before it stopped.
+  node.scrollTop = node.scrollHeight;
+  node.style.overflowY = '';
+}
+
 /** Whether a finger here can scroll something smaller than the page, such as the list of chats. */
 function canScroll(target: Element): boolean {
   for (

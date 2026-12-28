@@ -41,7 +41,7 @@ chat, so nothing carries over from one to the next.
   import { newId } from '#lib/new-id.ts';
   import { dayLabel, noticeText, timeOfDay } from '#lib/format.ts';
   import { isSendable } from '#lib/sendable.ts';
-  import { isTouch } from '#lib/viewport.ts';
+  import { isTouch, scrollToEndOf } from '#lib/viewport.ts';
 
   let { id }: { id: string } = $props();
   const chat = getContext<Chat>('chat');
@@ -496,7 +496,8 @@ chat, so nothing carries over from one to the next.
       if (draft.startsWith(text)) chat.drafts.set(id, draft.slice(text.length).trimStart());
       attached = attached.filter((photo) => !request.assetIds.includes(photo.id));
       if (request.assetIds.length) void chat.refreshOutbox().catch(() => {});
-      await scrollToEnd();
+      await tick();
+      void scrollToEndOf(list);
     } catch (cause) {
       if (cause instanceof AlreadySentError) {
         // Shows what was sent. Everything stays in the box, and sending it again is a new message.
@@ -757,7 +758,7 @@ chat, so nothing carries over from one to the next.
       <button
         class="icon-button"
         aria-label={below ? `Go to the latest message, ${below} new` : 'Go to the latest message'}
-        onclick={() => (list.scrollTop = list.scrollHeight)}
+        onclick={() => scrollToEndOf(list)}
       >
         <Icon name="down" />
         {#if below}<span class="count">{below > 99 ? '99+' : below}</span>{/if}

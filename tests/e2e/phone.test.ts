@@ -125,6 +125,24 @@ test('new messages are marked, and the button to the latest fits', async ({ brow
   await latest.tap();
   await expect(page.getByRole('article').getByText('New 25', { exact: true })).toBeInViewport();
   await expect(latest).toBeHidden();
+
+  // On iOS a list goes on gliding after a swipe, whatever its position is set to, until it cannot
+  // scroll. No browser here does that, so this imitates it.
+  await page.locator('.messages').evaluate((node) => {
+    let position = 300;
+    const glide = () => {
+      if (getComputedStyle(node).overflowY === 'hidden') return;
+      node.scrollTop = position -= 0.5;
+      if (position > 0) requestAnimationFrame(glide);
+    };
+    glide();
+  });
+  const button = page.getByRole('button', { name: 'Go to the latest message' });
+  await button.tap();
+  await expect(button).toBeHidden();
+  await page.waitForTimeout(300);
+  await expect(page.getByRole('article').getByText('New 25', { exact: true })).toBeInViewport();
+  await expect(page.locator('.messages')).toHaveCSS('overflow-y', 'auto');
   expect(problems).toEqual([]);
   await Promise.all([me, other].map((person) => person.remove()));
 });
