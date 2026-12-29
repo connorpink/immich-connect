@@ -8,4 +8,4 @@
 
 **Who gets it.** An original contains its location. So only people who could save the photo anyway get it. Everyone else sees the preview enlarged.
 
-**Cost.** Videos cannot be zoomed, because the player of the phone handles touches on them. The full version can be large, so it is loaded only after zooming in.
+**Cost.** Videos cannot be zoomed, because the player of the phone handles touches on them. The full version can be large, so it is loaded only after zooming in, once, and when the fingers have let go. Unpacking 48 megapixels holds up the screen for a moment, which felt like a freeze while it happened in the middle of a zoom.
