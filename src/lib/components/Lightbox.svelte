@@ -50,6 +50,8 @@ not by the browser, which would enlarge the buttons too and stay zoomed afterwar
   const GLIDE_MS = 160;
   /** Previews are about this large, so zooming into smaller photos gains nothing. */
   const PREVIEW = 1440;
+  /** A zoom has ended when nothing moved for this long, and no finger is down. */
+  const REST_MS = 300;
 
   // svelte-ignore state_referenced_locally
   let index = $state(start);
@@ -81,7 +83,7 @@ not by the browser, which would enlarge the buttons too and stay zoomed afterwar
   function show(next: View, animate: boolean) {
     smooth = animate;
     view = next;
-    if (next.scale > 1.2) sharpen(photo);
+    if (next.scale > 1.2) sharpenAtRest();
   }
 
   const settled = (next: View) => settle(next, fitted, screen, max);
@@ -94,10 +96,29 @@ not by the browser, which would enlarge the buttons too and stay zoomed afterwar
     index += by;
   }
 
+  /**
+   * Photos whose full version was asked for, so that zooming again before it arrived does not ask
+   * again. One that fails is not tried again until the viewer is opened anew. Nothing on the screen
+   * reads this.
+   */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  const requested = new Set<string>();
+
+  let restTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Unpacking a large photo holds up the screen, so it must not happen while fingers move. */
+  function sharpenAtRest() {
+    clearTimeout(restTimer);
+    restTimer = setTimeout(() => {
+      if (fingers.size) sharpenAtRest();
+      else if (view.scale > 1.2) sharpen(photo);
+    }, REST_MS);
+  }
+
   /** Replaces the preview once the full version has arrived, without a gap. */
   function sharpen({ id, kind, width, height }: MessagePhoto) {
-    if (sharp[id] || kind !== 'image') return;
+    if (requested.has(id) || kind !== 'image') return;
     if (width && height && Math.max(width, height) <= PREVIEW) return;
+    requested.add(id);
     const full = new Image();
     full.src = `/api/v1/media/${id}/full`;
     full.decode().then(
@@ -284,7 +305,10 @@ not by the browser, which would enlarge the buttons too and stay zoomed afterwar
   let dialog: HTMLDialogElement;
   $effect(() => {
     dialog.showModal();
-    return () => clearTimeout(tapTimer);
+    return () => {
+      clearTimeout(tapTimer);
+      clearTimeout(restTimer);
+    };
   });
 </script>
 

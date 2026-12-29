@@ -458,6 +458,77 @@ test('zooming into a photo enlarges only the photo', async ({ browser }) => {
   expect(problems).toEqual([]);
 });
 
+test('a zoom loads the full photo once, and only after the fingers are gone', async ({
+  browser,
+}) => {
+  const { page, problems } = await signIn(browser, ben.email, 'password');
+  await page.route(/\/messages(\?.*)?$/, async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const response = await route.fetch();
+    const body = await response.json();
+    for (const message of body.messages)
+      for (const photo of message.photos) Object.assign(photo, { width: 4000, height: 3000 });
+    await route.fulfill({ response, json: body });
+  });
+  // Unpacking a large photo holds up the screen. Doing that for every movement froze the app.
+  await page.evaluate(() => {
+    const { decode } = HTMLImageElement.prototype;
+    Object.assign(window, { decodes: 0 });
+    HTMLImageElement.prototype.decode = function () {
+      (window as unknown as { decodes: number }).decodes++;
+      return decode.call(this);
+    };
+  });
+  let arrive = () => {};
+  const arrived = new Promise<void>((resolve) => (arrive = resolve));
+  await page.route(/\/full$/, async (route) => {
+    await arrived;
+    await route.continue();
+  });
+  await page.getByRole('link', { name: new RegExp(ann.name) }).click();
+  await expect(newest(page)).toBeVisible();
+  await page.getByRole('button', { name: 'Open photo' }).first().click();
+  const photo = page.getByRole('dialog').locator('.current img');
+  await expect(photo).toHaveJSProperty('complete', true);
+  const { width, height } = page.viewportSize()!;
+  const [x, y] = [width / 2, height / 2];
+  const decodes = () => page.evaluate(() => (window as unknown as { decodes: number }).decodes);
+  const finger = (type: string, pointerId: number, clientX: number) =>
+    photo.dispatchEvent(type, {
+      ...{ pointerId, clientX, clientY: y, pointerType: 'touch', bubbles: true },
+      button: type === 'pointermove' ? -1 : 0,
+    });
+
+  await finger('pointerdown', 1, x - 30);
+  await finger('pointerdown', 2, x + 30);
+  for (let by = 40; by <= 100; by += 10) {
+    await finger('pointermove', 1, x - by);
+    await finger('pointermove', 2, x + by);
+  }
+  await expect.poll(async () => (await viewOf(page)).scale).toBeGreaterThan(3);
+  // Held still, but not let go yet.
+  await page.waitForTimeout(700);
+  expect(await decodes()).toBe(0);
+  await finger('pointerup', 1, x - 100);
+  await finger('pointerup', 2, x + 100);
+  await expect.poll(decodes).toBe(1);
+
+  // Moving the photo while the full one is still on its way does not ask again.
+  await touch(photo, [
+    [
+      [x, y],
+      [x - 40, y],
+      [x - 80, y],
+    ],
+  ]);
+  await page.waitForTimeout(700);
+  expect(await decodes()).toBe(1);
+  arrive();
+  await expect(photo).toHaveAttribute('src', /\/full$/);
+  expect(await decodes()).toBe(1);
+  expect(problems).toEqual([]);
+});
+
 /** Real touches, which only Chromium can imitate: one list of spots per step. */
 async function realFingers(page: Page) {
   const devtools = await page.context().newCDPSession(page);
