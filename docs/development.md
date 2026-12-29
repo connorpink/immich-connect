@@ -33,7 +33,7 @@ Machine learning is off to save memory. The seed adds people and faces by hand i
 
 1. Run every suite in [testing](testing.md).
 2. Update `version` in `package.json` and commit. If the tested Immich version changed, update the README.
-3. Tag it `v<version>` and push the tag. GitHub Actions checks the code, then publishes `ghcr.io/connorpink/immich-connect:<version>` and `latest` for amd64 and arm64, and creates a GitHub release. Pushes to `main` publish `:main`.
+3. Tag it `v<version>` and push the tag. GitHub Actions checks the code, then publishes `ghcr.io/connorpink/immich-connect:<version>` and `latest` for amd64 and arm64, and creates a GitHub release. Pushes to `main` publish `:main`. The tag also publishes the [demo](../demo/README.md).
 
 ## Conventions
 
@@ -42,4 +42,5 @@ Machine learning is off to save memory. The seed adds people and faces by hand i
 - Conversation queries go through `requireMember` or join on the viewer's membership, and respect `joined_seq`.
 - Every exported function, type, route and component starts with a short comment: what it is for, and what to watch out for. Do not repeat what the code already says.
 - Never edit a released migration; add a new one.
+- Links within the app use `resolve()`, since the [demo](../demo/README.md) is not at the root of its site.
 - Never log message text, tokens or addresses.

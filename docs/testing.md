@@ -10,6 +10,8 @@
 
 `stack.sh test` and `e2e` test the container, and rebuild it first if the code changed. `test` and `e2e` accept file names to run less.
 
+The [demo](../demo/README.md) has tests of its own: `pnpm demo && pnpm test:demo`. They need no other server, and GitHub runs them too.
+
 ## Integration tests
 
 - `immich-contract.test.ts` checks what Connect expects from Immich. Run it first against a new Immich version.
@@ -41,7 +43,7 @@ Tests create their own accounts and delete them afterwards.
 
 ## Screenshots
 
-`./scripts/stack.sh screenshots` takes the pictures in the README again. Do that after changing how the app looks. It invents a family, fills their libraries with public domain photos from Wikimedia Commons (`tests/screenshots/sample-photos.json`), and removes the accounts afterwards. The photos are downloaded once, into `dev/sample-media`, and only appear in the repository as part of the screenshots. Use only photos marked CC0, without recognizable people.
+`./scripts/stack.sh screenshots` takes the pictures in the README again. Do that after changing how the app looks. It invents a family, fills their libraries with public domain photos from Wikimedia Commons (`tests/screenshots/sample-photos.json`), and removes the accounts afterwards. The photos are downloaded once, into `dev/sample-media`, and appear in the repository only as part of the screenshots and, made smaller, in the [demo](../demo/README.md). Use only photos marked CC0, without recognizable people.
 
 ## Testing the tests
 
@@ -53,7 +55,7 @@ A test that cannot fail proves nothing. `stack.sh mutate` copies the code, remov
 - Pinching and dragging the page with real touches in Safari's engine. There the tests send the same events by script; in Chromium they also use real touches.
 - A list that keeps gliding after a swipe on iOS. The test for the button to the latest message imitates it.
 - Video decoding, because headless Chromium lacks the codec. The test checks that byte ranges are served.
-- CI on GitHub runs only the first two rows. Run the others before a release.
+- CI on GitHub runs only the first two rows and the demo's tests. Run the others before a release.
 - The push services of Apple, Google and Mozilla, and tapping a notification on a real phone. The browser tests imitate both, on Android only.
 - HEIC photos in Safari. Only the choice of who gets them is tested.
 - Firefox, and real phones. `phone.test.ts` runs in the engines of Chrome and Safari with a phone's screen, but the on-screen keyboard, installing on iOS and the space around the camera are only imitated. Try those by hand on an iPhone and an Android phone after changing them.

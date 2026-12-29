@@ -5,6 +5,7 @@ Starts a chat with one person, or a group with several.
 <script lang="ts">
   import { getContext } from 'svelte';
   import { goto } from '$app/navigation';
+  import { resolve } from '$app/paths';
   import { api, errorText } from '../api.ts';
   import type { Chat } from '../chat.svelte.ts';
   import { MAX_TITLE_LENGTH } from '../contracts.ts';
@@ -27,7 +28,7 @@ Starts a chat with one person, or a group with several.
       const id = await create();
       await chat.refresh();
       onclose();
-      await goto(`/c/${id}`);
+      await goto(resolve('/(app)/c/[id]', { id }));
     } catch (cause) {
       error = errorText(cause);
       busy = false;

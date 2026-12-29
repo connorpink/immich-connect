@@ -6,6 +6,7 @@ The frame of all signed-in pages: the chat list and the live connection.
   import { setContext, untrack } from 'svelte';
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
+  import { resolve } from '$app/paths';
   import { api, errorText } from '#lib/api.ts';
   import { Chat } from '#lib/chat.svelte.ts';
   import Avatar from '#lib/components/Avatar.svelte';
@@ -56,6 +57,7 @@ The frame of all signed-in pages: the chat list and the live connection.
     const workers = navigator.serviceWorker;
     if (!workers) return;
     const open = ({ data }: MessageEvent) => {
+      // eslint-disable-next-line svelte/no-navigation-without-resolve -- already a full path
       if (typeof data?.open === 'string' && data.open.startsWith('/c/')) void goto(data.open);
     };
     workers.addEventListener('message', open);
@@ -65,7 +67,8 @@ The frame of all signed-in pages: the chat list and the live connection.
   // The open chat is gone: this person left the group or was removed from it.
   $effect(() => {
     const open = page.params.id;
-    if (chat.loaded && open && !chat.conversations.some(({ id }) => id === open)) void goto('/');
+    if (chat.loaded && open && !chat.conversations.some(({ id }) => id === open))
+      void goto(resolve('/(app)'));
   });
 
   function summary({ kind, lastMessage }: Conversation): string {
@@ -87,7 +90,8 @@ The frame of all signed-in pages: the chat list and the live connection.
   async function openResult({ id, conversationId }: Message) {
     searching = false;
     chat.target = { id, conversationId };
-    if (page.params.id !== conversationId) await goto(`/c/${conversationId}`);
+    if (page.params.id !== conversationId)
+      await goto(resolve('/(app)/c/[id]', { id: conversationId }));
   }
 
   function when({ lastMessage }: Conversation): string {
@@ -100,7 +104,7 @@ The frame of all signed-in pages: the chat list and the live connection.
     // The server stops sending on its own, so a slow push service must not delay this.
     void notifications.forget().catch(() => {});
     await api.logout().catch(() => {});
-    await goto('/login');
+    await goto(resolve('/login'));
   }
 </script>
 
@@ -133,7 +137,7 @@ The frame of all signed-in pages: the chat list and the live connection.
       {#each chat.conversations as conversation (conversation.id)}
         {const other = $derived(chat.others(conversation)[0])}
         <a
-          href="/c/{conversation.id}"
+          href={resolve('/(app)/c/[id]', { id: conversation.id })}
           aria-current={page.params.id === conversation.id ? 'page' : undefined}
         >
           {#if conversation.kind === 'group' || !other}

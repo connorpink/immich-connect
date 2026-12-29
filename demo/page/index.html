@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta
+      name="description"
+      content="Try Immich Connect, a companion app for Immich, with an invented family. Runs in your browser."
+    />
+    <title>Immich Connect demo</title>
+    <link rel="icon" href="%base%/icons/petals/icon.svg" type="image/svg+xml" />
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: system-ui, sans-serif;
+        background: light-dark(#ffffff, #0f1115);
+        color: light-dark(#171a21, #e8eaf0);
+      }
+      main {
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 12px;
+        min-height: 90dvh;
+        padding: 24px;
+        text-align: center;
+      }
+      h1 {
+        margin: 0;
+        font-size: 1.4rem;
+      }
+      p {
+        margin: 0;
+        max-width: 36ch;
+        line-height: 1.45;
+        color: light-dark(#5c6475, #9aa3b5);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="%base%/icons/petals/icon.svg" alt="" width="64" height="64" />
+      <h1>Immich Connect demo</h1>
+      <p id="status" role="status">Starting a small server inside your browser…</p>
+      <noscript><p>The demo needs JavaScript.</p></noscript>
+    </main>
+    <!-- Added to every page of the app. -->
+    <template id="extras">
+      <style>
+        html:root {
+          --demo-bar: 34px;
+          --app-height: calc(
+            var(--visible-height, 100dvh) - env(safe-area-inset-top, 0px) - var(--demo-bar)
+          );
+        }
+        #demo-bar {
+          box-sizing: border-box;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 6px;
+          height: var(--demo-bar);
+          padding: 0 12px;
+          overflow: hidden;
+          white-space: nowrap;
+          font-size: 0.85rem;
+          color: #fff;
+          background: #4250af;
+        }
+        #demo-bar a {
+          color: inherit;
+          font-weight: 600;
+          text-decoration: underline;
+        }
+        @media (max-width: 720px) {
+          #demo-bar .more {
+            display: none;
+          }
+        }
+      </style>
+      <aside id="demo-bar" aria-label="About this demo">
+        <span
+          >Demo<span class="more"> with an invented family. It runs in your browser</span>.
+          Reloading starts over.</span
+        >
+        <a href="https://github.com/connorpink/immich-connect">Get Connect</a>
+      </aside>
+    </template>
+    <script src="%base%/demo/boot.js"></script>
+  </body>
+</html>

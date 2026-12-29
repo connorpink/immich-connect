@@ -5,6 +5,7 @@ Login with an Immich password or through its OIDC provider, whichever is turned 
 <script lang="ts">
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
+  import { asset, resolve } from '$app/paths';
   import { api, errorText } from '#lib/api.ts';
   import { forgetDrafts } from '#lib/drafts.svelte.ts';
 
@@ -22,7 +23,7 @@ Login with an Immich password or through its OIDC provider, whichever is turned 
     error = '';
     try {
       await api.login(email, password);
-      await goto('/');
+      await goto(resolve('/(app)'));
     } catch (cause) {
       error = errorText(cause);
     } finally {
@@ -35,7 +36,7 @@ Login with an Immich password or through its OIDC provider, whichever is turned 
 
 <main>
   <div class="card">
-    <img src="/icons/petals/icon.svg" alt="" width="56" height="56" />
+    <img src={asset('icons/petals/icon.svg')} alt="" width="56" height="56" />
     <h1>Immich Connect</h1>
     <p class="muted">Use your Immich account.</p>
 
@@ -49,7 +50,7 @@ Login with an Immich password or through its OIDC provider, whichever is turned 
     {/if}
 
     {#if data.sso}
-      <a class="button" href="/auth/oidc/start" data-sveltekit-reload>{data.sso}</a>
+      <a class="button" href={resolve('/auth/oidc/start')} data-sveltekit-reload>{data.sso}</a>
     {/if}
     {#if data.sso && data.password}<div class="or muted">or</div>{/if}
     {#if data.password}

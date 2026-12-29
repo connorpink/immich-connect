@@ -3,6 +3,8 @@ build
 .svelte-kit
 .git
 dev
+demo
+demo-build
 docs
 tests
 test-results

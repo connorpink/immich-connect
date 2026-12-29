@@ -1,0 +1,43 @@
+# The demo on GitHub Pages: the app itself, running in the visitor's browser. See demo/README.md.
+# Every change is tried out, and every release is published.
+name: Demo
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with: { node-version: 26 }
+      - run: npm install --global pnpm@10.8.1
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium webkit
+      - run: pnpm demo
+      - run: pnpm test:demo
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: demo-build, include-hidden-files: true }
+
+  # When a test failed, the demo of the previous release stays.
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    concurrency: { group: pages }
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@v5

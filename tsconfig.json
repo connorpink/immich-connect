@@ -7,14 +7,16 @@
     "skipLibCheck": true,
     "types": ["node", "$app/types"]
   },
-  "exclude": ["src/service-worker"],
+  "exclude": ["src/service-worker", "demo/page/sw.ts"],
   "include": [
     "src",
     "tests",
     "scripts",
+    "demo",
     "vite.config.ts",
     "vitest.config.ts",
     "playwright.config.ts",
-    "playwright.screenshots.config.ts"
+    "playwright.screenshots.config.ts",
+    "playwright.demo.config.ts"
   ]
 }

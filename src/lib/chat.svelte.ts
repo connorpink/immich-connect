@@ -1,4 +1,5 @@
 import { goto } from '$app/navigation';
+import { resolve } from '$app/paths';
 import { api } from './api.ts';
 import { Drafts } from './drafts.svelte.ts';
 import { LiveEvent, type Conversation, type Me, type Message, type Outbox } from './contracts.ts';
@@ -102,7 +103,7 @@ export class Chat {
       };
       source.addEventListener('signed-out', () => {
         close();
-        void goto('/login');
+        void goto(resolve('/login'));
       });
     };
     const onVisibility = () => {

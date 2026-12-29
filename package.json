@@ -19,6 +19,9 @@
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
     "test:e2e": "playwright test",
+    "demo": "vite build --config demo/build.config.ts",
+    "demo:serve": "tsx demo/serve.ts",
+    "test:demo": "playwright test --config playwright.demo.config.ts",
     "stack": "./scripts/stack.sh"
   },
   "dependencies": {
@@ -30,13 +33,17 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
+    "@electric-sql/pglite": "^0.6.4",
     "@eslint/js": "^10.0.1",
+    "@noble/ciphers": "^2.5.0",
+    "@noble/hashes": "^2.5.1",
     "@playwright/test": "^1.66.1",
     "@sveltejs/adapter-node": "^6.0.8",
     "@sveltejs/kit": "^3.7.0",
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@types/node": "^26",
     "@types/pg": "^8.23.1",
+    "buffer": "^6.0.3",
     "eslint": "^10.17.0",
     "eslint-plugin-svelte": "^3.24.1",
     "globals": "^17.15.1",

@@ -1,6 +1,7 @@
 pnpm-lock.yaml
 LICENSE
 build/
+demo-build/
 .svelte-kit/
 dev/sample-media/
 test-results/

@@ -6,6 +6,7 @@ chat, so nothing carries over from one to the next.
 <script lang="ts">
   import { getContext, onMount, tick, type ComponentProps } from 'svelte';
   import { afterNavigate } from '$app/navigation';
+  import { resolve } from '$app/paths';
   import { AlreadySentError, api, errorText } from '#lib/api.ts';
   import type { Chat } from '#lib/chat.svelte.ts';
   import Avatar from '#lib/components/Avatar.svelte';
@@ -631,7 +632,7 @@ chat, so nothing carries over from one to the next.
 
 <section aria-label="Chat with {title}">
   <header>
-    <a class="icon-button back" href="/" aria-label="Back to chats" onclick={back}>
+    <a class="icon-button back" href={resolve('/(app)')} aria-label="Back to chats" onclick={back}>
       <Icon name="back" />
     </a>
     {#if isGroup}

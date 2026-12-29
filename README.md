@@ -8,6 +8,8 @@
 
 A self-hosted companion app for [Immich](https://immich.app). People on the same Immich server can chat and share photos and videos from their libraries. Connect runs next to an unmodified Immich and keeps no copies of media itself.
 
+**[Try the demo](https://connorpink.github.io/immich-connect/)** with an invented family. It runs entirely in your browser. [How it works](demo/README.md)
+
 **Status:** early.
 
 **Built with AI.** This app is vibe-coded: I decide what it does, and AI writes the code, tests and documentation. No independent person has audited it. [How AI was used](AI-DECLARATION.md)
