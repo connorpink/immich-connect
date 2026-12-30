@@ -1,4 +1,5 @@
 /** Uses the demo as a visitor would. Fails when a change to Connect needs one in demo/ too. */
+import { readdirSync } from 'node:fs';
 import { expect, test as base, type Page } from '@playwright/test';
 import { choose, openChat } from '../../tests/e2e/helpers.ts';
 
@@ -102,4 +103,10 @@ test('lists the devices of the visitor', async ({ demo }) => {
   await demo.getByRole('button', { name: 'Settings' }).click();
   await demo.getByRole('button', { name: /Signed-in devices/ }).click();
   await expect(demo.getByText('Safari on iPhone').first()).toBeVisible();
+});
+
+// Safari 26 would run it twice, and the newer engine in these tests does not show that.
+test('builds the worker as one file', () => {
+  const scripts = readdirSync('demo-build/demo').filter((name) => name.endsWith('.js'));
+  expect(scripts.sort()).toEqual(['boot.js', 'worker.js']);
 });

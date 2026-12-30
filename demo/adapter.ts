@@ -59,7 +59,9 @@ export default function demo(out: string): Adapter {
             output: {
               format: 'es',
               entryFileNames: 'demo/worker.js',
-              chunkFileNames: 'demo/[name]-[hash].js',
+              // One file: Safari 26 runs a worker's file again when another file imports it, and then
+              // two servers mix up their logins.
+              codeSplitting: false,
             },
           },
         },
