@@ -104,10 +104,21 @@ ssh -L 13100:127.0.0.1:13100 -L 15556:127.0.0.1:15556 -L 12283:127.0.0.1:12283 u
 
 You need Docker with Compose and the address of an Immich 4 server. Connect changes nothing in Immich's setup and does not touch its database or files.
 
-1. Save the [Compose file](#compose-file) below as `compose.yml`, and [`deploy/.env.example`](deploy/.env.example) as `.env` next to it.
-2. Fill in `.env`. Store a copy of `CONNECT_ENCRYPTION_KEY` somewhere safe.
+1. Download the two files and create the secrets:
+
+   ```sh
+   mkdir immich-connect && cd immich-connect &&
+   curl -fsSLO https://raw.githubusercontent.com/connorpink/immich-connect/main/deploy/compose.yml &&
+   curl -fsSL -o .env https://raw.githubusercontent.com/connorpink/immich-connect/main/deploy/.env.example &&
+   echo "CONNECT_DB_PASSWORD=$(openssl rand -hex 24)" >> .env &&
+   echo "CONNECT_ENCRYPTION_KEY=$(openssl rand -base64 32)" >> .env
+   ```
+
+2. Set `ORIGIN` and `IMMICH_URL` in `.env`, and store a copy of `CONNECT_ENCRYPTION_KEY` somewhere safe.
 3. Run `docker compose up -d --wait`.
 4. Check that `<ORIGIN>/healthz/ready` answers `{"database":true,"immich":true}`.
+
+If it does not start, `docker compose logs connect` says which setting is wrong. [Running Connect](docs/running.md) explains backups and updates.
 
 By default it listens on the server itself only, at port 13200. To make it reachable, put an HTTPS reverse proxy in front, and then:
 
@@ -119,67 +130,7 @@ If it is reachable from the internet, read [Running it safely](docs/security.md#
 
 **Why is a video sideways?** Browsers play the copy that Immich converted. With hardware decoding (seen with Intel Quick Sync on Immich 4.0.1), Immich can lose the note that says which way up a video is. Turn off “Hardware decoding” under Administration → Settings → Video Transcoding, then convert the affected videos again with “Refresh encoded videos” in Immich.
 
-**Can it harm my photos?** Connect refuses to send Immich any request that deletes, trashes, edits or replaces a photo, or deletes an album. A [test](tests/integration/data-safety.test.ts) uses every feature and checks that the libraries are unchanged. See [security](docs/security.md). Keep backups anyway.
-
-### Compose file
-
-The same file as [`deploy/compose.yml`](deploy/compose.yml). Its values come from `.env`.
-
-```yaml
-# Runs Connect beside an existing Immich. It needs only Immich's address: no access to Immich's
-# database, files or Docker networks. Copy .env.example to .env and fill it in first.
-name: immich-connect
-
-services:
-  connect:
-    image: ghcr.io/connorpink/immich-connect:${CONNECT_VERSION:-latest}
-    environment:
-      ORIGIN: ${ORIGIN:?}
-      IMMICH_URL: ${IMMICH_URL:?}
-      DATABASE_URL: postgres://connect:${CONNECT_DB_PASSWORD:?}@db:5432/connect
-      CONNECT_ENCRYPTION_KEY: ${CONNECT_ENCRYPTION_KEY:?}
-      PASSWORD_LOGIN: ${PASSWORD_LOGIN:-true}
-      ADDRESS_HEADER: ${ADDRESS_HEADER:-}
-      XFF_DEPTH: ${XFF_DEPTH:-1}
-      LOGIN_ATTEMPTS_PER_MINUTE: ${LOGIN_ATTEMPTS_PER_MINUTE:-}
-      PUSH_HOSTS: ${PUSH_HOSTS:-}
-      LOG_LEVEL: ${LOG_LEVEL:-}
-    ports: ['${LISTEN:-127.0.0.1:13200}:3000']
-    networks: [default, database]
-    depends_on:
-      db: { condition: service_healthy }
-    restart: unless-stopped
-    read_only: true
-    tmpfs: [/tmp]
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
-    mem_limit: 512m
-    logging: { driver: json-file, options: { max-size: 10m, max-file: '3' } }
-
-  db:
-    image: docker.io/library/postgres:19-alpine
-    environment:
-      POSTGRES_USER: connect
-      POSTGRES_PASSWORD: ${CONNECT_DB_PASSWORD:?}
-      POSTGRES_DB: connect
-    volumes: [database:/var/lib/postgresql]
-    networks: [database]
-    healthcheck:
-      test: [CMD-SHELL, pg_isready -U connect -d connect]
-      interval: 5s
-      retries: 20
-    restart: unless-stopped
-    mem_limit: 512m
-    logging: { driver: json-file, options: { max-size: 10m, max-file: '3' } }
-
-networks:
-  default:
-  # No internet access, and nothing else is on it.
-  database: { internal: true }
-
-volumes:
-  database:
-```
+**Can it harm my photos?** Connect refuses to send Immich any request that deletes, trashes, edits or replaces a photo, or deletes an album. A [test](tests/integration/data-safety.test.ts) uses every feature and checks that the libraries are unchanged. See [security](docs/security.md). Keep [backups](docs/running.md) anyway.
 
 ### Behind Cloudflare
 
@@ -218,6 +169,8 @@ Delete the album to turn this off.
 
 ## Settings
 
+These go in `.env`, except `DATABASE_URL`, which the Compose file sets.
+
 | Variable                      | Meaning                                                                                                                                                                                                     |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ORIGIN`                      | Public address of Connect, such as `https://connect.example.com`. A path is not possible                                                                                                                    |
@@ -227,6 +180,9 @@ Delete the album to turn this off.
 | `PASSWORD_LOGIN`              | `false` allows OIDC only. Default `true`                                                                                                                                                                    |
 | `LOGIN_ATTEMPTS_PER_MINUTE`   | Per client address. Default 10                                                                                                                                                                              |
 | `LOG_LEVEL`                   | `debug`, `info`, `warn` or `error`. Default `info`                                                                                                                                                          |
+| `LISTEN`                      | Address and port on the server where Compose makes Connect available. Default `127.0.0.1:13200`                                                                                                             |
+| `CONNECT_VERSION`             | Version that Compose runs. Default `latest`                                                                                                                                                                 |
+| `CONNECT_DB_PASSWORD`         | Password of the database that Compose creates. Changing it later does not change the database                                                                                                               |
 | `PUSH_HOSTS`                  | Push services that notifications may be sent to, separated by commas. Default: those of Apple, Google, Mozilla and Microsoft                                                                                |
 | `ADDRESS_HEADER`, `XFF_DEPTH` | Behind a reverse proxy: the header with the client's address, and for `X-Forwarded-For` the number of proxies (default 1). Without it, or if the proxy does not send it, all visitors share one login limit |
 
@@ -234,7 +190,7 @@ For OIDC, add `<ORIGIN>/auth/oidc/callback` to the redirect addresses of Immich'
 
 ## Documentation
 
-[Architecture](docs/architecture.md) · [Plan](docs/implementation-plan.md) · [Immich API research](docs/immich-api-research.md) · [Database](docs/database-design.md) · [Security](docs/security.md) · [Testing](docs/testing.md) · [Development](docs/development.md) · [Decisions](docs/adr/)
+[Architecture](docs/architecture.md) · [Plan](docs/implementation-plan.md) · [Immich API research](docs/immich-api-research.md) · [Database](docs/database-design.md) · [Running](docs/running.md) · [Security](docs/security.md) · [Testing](docs/testing.md) · [Development](docs/development.md) · [Decisions](docs/adr/)
 
 Found a security problem? Please [report it privately](SECURITY.md).
 

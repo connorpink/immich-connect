@@ -31,9 +31,9 @@ Machine learning is off to save memory. The seed adds people and faces by hand i
 
 ## Releasing
 
-1. Run every suite in [testing](testing.md).
+1. Wait until all tests passed on GitHub for `main`, and run `./scripts/stack.sh mutate`.
 2. Update `version` in `package.json` and commit. If the tested Immich version changed, update the README.
-3. Tag it `v<version>` and push the tag. GitHub Actions checks the code, then publishes `ghcr.io/connorpink/immich-connect:<version>` and `latest` for amd64 and arm64, and creates a GitHub release. Pushes to `main` publish `:main`. The tag also publishes the [demo](../demo/README.md).
+3. Tag it `v<version>` and push the tag. GitHub Actions runs the tests again, then publishes `ghcr.io/connorpink/immich-connect:<version>` and `latest` for amd64 and arm64, and creates a GitHub release. Pushes to `main` publish `:main`. The tag also publishes the [demo](../demo/README.md).
 
 ## Conventions
 

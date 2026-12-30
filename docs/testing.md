@@ -1,12 +1,12 @@
 # Testing
 
-| Command                     | What it covers                                                                                                         | Needs                                                                       |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `pnpm check && pnpm lint`   | Types, style, and that only the adapter uses the Immich SDK                                                            | Nothing                                                                     |
-| `pnpm test:unit`            | Encryption, log redaction, limits, settings, version choice, emojis, sorting, uploads, whole albums, API documentation | Nothing                                                                     |
-| `./scripts/stack.sh test`   | Connect and its Immich adapter against real servers                                                                    | `up` and `seed`                                                             |
-| `./scripts/stack.sh e2e`    | Several people using the app in a browser, including OIDC login and automated accessibility checks                     | `up`, `seed` and `pnpm exec playwright install --with-deps chromium webkit` |
-| `./scripts/stack.sh mutate` | Whether the tests notice missing protections. Takes over a minute                                                      | `up` and `seed`                                                             |
+| Command                     | What it covers                                                                                                         | Needs                                                                               |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `pnpm check && pnpm lint`   | Types, style, and that only the adapter uses the Immich SDK                                                            | Nothing                                                                             |
+| `pnpm test:unit`            | Encryption, log redaction, limits, settings, version choice, emojis, sorting, uploads, whole albums, API documentation | Nothing                                                                             |
+| `./scripts/stack.sh test`   | Connect and its Immich adapter against real servers                                                                    | `up` and `seed`                                                                     |
+| `./scripts/stack.sh e2e`    | Several people using the app in a browser, including OIDC login and automated accessibility checks                     | `up`, `seed --large` and `pnpm exec playwright install --with-deps chromium webkit` |
+| `./scripts/stack.sh mutate` | Whether the tests notice missing protections. Takes over a minute                                                      | `up` and `seed`                                                                     |
 
 `stack.sh test` and `e2e` test the container, and rebuild it first if the code changed. `test` and `e2e` accept file names to run less.
 
@@ -55,7 +55,7 @@ A test that cannot fail proves nothing. `stack.sh mutate` copies the code, remov
 - Pinching and dragging the page with real touches in Safari's engine. There the tests send the same events by script; in Chromium they also use real touches.
 - A list that keeps gliding after a swipe on iOS. The test for the button to the latest message imitates it.
 - Video decoding, because headless Chromium lacks the codec. The test checks that byte ranges are served.
-- CI on GitHub runs only the first two rows and the demo's tests. Run the others before a release.
+- CI on GitHub runs everything except `stack.sh mutate`. Run that before a release.
 - The push services of Apple, Google and Mozilla, and tapping a notification on a real phone. The browser tests imitate both, on Android only.
 - HEIC photos in Safari. Only the choice of who gets them is tested.
 - Firefox, and real phones. `phone.test.ts` runs in the engines of Chrome and Safari with a phone's screen, but the on-screen keyboard, installing on iOS and the space around the camera are only imitated. Try those by hand on an iPhone and an Android phone after changing them.

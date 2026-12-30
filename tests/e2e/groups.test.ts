@@ -111,7 +111,11 @@ test('a group chats, saves photos, and people come and go', async ({ browser }) 
   await bob.page.getByRole('button', { name: 'Leave group' }).click();
   await expect(bob.page).toHaveURL(/\/$/);
   // The chat of someone who left or was removed answers "not found" while it closes.
-  for (const { problems } of everyone)
-    expect(problems.filter((problem) => !/404.*\/(messages|read)$/.test(problem))).toEqual([]);
+  // Immich makes thumbnails of the photos that Bob saved a little later.
+  for (const { page, problems } of everyone) {
+    const expected =
+      page === bob.page ? /404.*\/(messages|read|thumbnail)$/ : /404.*\/(messages|read)$/;
+    expect(problems.filter((problem) => !expected.test(problem))).toEqual([]);
+  }
   await Promise.all(people.map((person) => person.remove()));
 });

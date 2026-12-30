@@ -245,9 +245,12 @@ await addSharedAlbum();
 if (process.argv.includes('--large')) await addLargeLibrary(3000);
 
 process.stdout.write('Waiting for thumbnails');
-const deadline = Date.now() + 300_000;
+const deadline = Date.now() + 600_000;
 for (;;) {
-  const queues = await sdk.getQueues(as(admin));
+  // Emails about new album photos wait five minutes on purpose, and nothing here needs them.
+  const queues = (await sdk.getQueues(as(admin))).filter(
+    ({ name }) => name !== sdk.QueueName.Notifications,
+  );
   const busy = queues.reduce((sum, { statistics: s }) => sum + s.active + s.waiting + s.delayed, 0);
   if (busy === 0) break;
   if (Date.now() > deadline) throw new Error('Immich is still processing. Try again shortly.');

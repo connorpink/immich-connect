@@ -3,20 +3,18 @@ import { expect, it } from 'vitest';
 
 const readme = readFileSync('README.md', 'utf8');
 
-it('shows the Compose file that is really used', () => {
-  const [, shown] = /```yaml\n([\s\S]*?)```/.exec(readme)!;
-  expect(shown!.trim()).toBe(readFileSync('deploy/compose.yml', 'utf8').trim());
+it('downloads files that exist', () => {
+  const files = [...readme.matchAll(/immich-connect\/main\/(\S+)/g)].map((m) => m[1]!);
+  expect(files).toEqual(['deploy/compose.yml', 'deploy/.env.example']);
+  for (const file of files) expect(readFileSync(file, 'utf8')).not.toBe('');
 });
 
-it('explains only settings that the Compose file passes on', () => {
-  const [, table] = /## Settings\n([\s\S]*?)\n## /.exec(readme.replace(/\nFor OIDC/, '\n## '))!;
-  const rows = table!.split('\n').filter((line) => line.startsWith('| `'));
-  const names = rows.flatMap((row) =>
-    [...row.split('|')[1]!.matchAll(/`(\w+)`/g)].map((m) => m[1]!),
-  );
-  expect(names).toContain('XFF_DEPTH');
-  const compose = readFileSync('deploy/compose.yml', 'utf8');
-  for (const name of names) expect(compose).toContain(`      ${name}: `);
+it('explains every setting of the sample', () => {
+  const [, table] = /## Settings\n([\s\S]*?)\n## /.exec(readme)!;
+  const sample = readFileSync('deploy/.env.example', 'utf8');
+  const names = [...sample.matchAll(/^(?:# )?([A-Z_]+)=/gm)].map((m) => m[1]!);
+  expect(names).toContain('ADDRESS_HEADER');
+  for (const name of names) expect(table).toContain(`\`${name}\``);
 });
 
 it('names the Immich version that the tests run against', () => {

@@ -1,4 +1,4 @@
-# The integration and browser tests need the Compose stack and are run by hand; see docs/testing.md.
+# Runs every suite except `stack.sh mutate`; see docs/testing.md. Images are published only if all pass.
 name: CI
 on:
   push:
@@ -23,6 +23,29 @@ jobs:
       - run: pnpm test:unit
       - run: pnpm build
 
+  # Each starts its own disposable Immich, so they can run side by side.
+  stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [test, e2e --project=desktop, e2e --project=android, e2e --project=iphone]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with: { node-version: 26 }
+      - run: npm install --global pnpm@10.8.1
+      - run: pnpm install --frozen-lockfile
+      - if: startsWith(matrix.suite, 'e2e')
+        run: pnpm exec playwright install --with-deps chromium webkit
+      - run: echo '127.0.0.1 dex.localhost' | sudo tee -a /etc/hosts
+      - run: ./scripts/stack.sh up
+      - run: ./scripts/stack.sh seed --large
+      - run: ./scripts/stack.sh ${{ matrix.suite }}
+      - if: failure()
+        run: ./scripts/stack.sh logs
+
   # Lists what changed since the previous version.
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -40,7 +63,7 @@ jobs:
   # A tag such as v1.2.3 publishes 1.2.3 and latest. Pushes to main publish only "main".
   image:
     if: github.event_name == 'push'
-    needs: check
+    needs: [check, stack]
     runs-on: ubuntu-latest
     permissions:
       contents: read
